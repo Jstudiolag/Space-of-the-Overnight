@@ -1,0 +1,3374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Space of the Overnight</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #02040a;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #scene-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glass-panel {
+      background: rgba(8, 13, 26, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.75);
+    }
+  </style>
+</head>
+<body>
+  <div id="scene-container"></div>
+
+  <!-- Top HUD: Game & System Title, Search, Filter & Quick Jump Chips -->
+  <div class="fixed top-3 left-3 right-3 z-20 flex flex-col gap-2 pointer-events-none">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="glass-panel rounded-xl px-3.5 py-2 pointer-events-auto flex items-center gap-3">
+        <span id="star-badge-dot" class="w-3 h-3 rounded-full bg-amber-400 shrink-0"></span>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="system-title" class="text-sm sm:text-base font-bold tracking-tight text-white">Space of the Overnight</h1>
+            <span id="system-class-tag" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-sky-300 border border-slate-700/70">STAR</span>
+          </div>
+          <p id="system-subtitle" class="text-[11px] text-slate-400">Initializing galactic coordinates...</p>
+        </div>
+      </div>
+
+      <div class="glass-panel rounded-xl p-1.5 pointer-events-auto flex flex-wrap items-center gap-1.5">
+        <input
+          id="search-input"
+          type="text"
+          placeholder="Search stars, planets, moons, galaxies..."
+          class="bg-slate-900/80 text-xs text-slate-100 placeholder-slate-400 px-2.5 py-1.5 rounded-lg border border-slate-700/70 focus:outline-none focus:border-sky-400 w-44 sm:w-56"
+        />
+        <select
+          id="category-filter"
+          class="bg-slate-900/80 text-xs text-slate-200 px-2.5 py-1.5 rounded-lg border border-slate-700/70 focus:outline-none focus:border-sky-400"
+        >
+          <option value="ALL">ALL OBJECTS</option>
+          <option value="Star">STARS &amp; QUASI-STARS</option>
+          <option value="Planet">PLANETS</option>
+          <option value="Moon">MOONS</option>
+          <option value="Rogue Planet">ROGUE PLANETS</option>
+          <option value="Black Hole">BLACK HOLES</option>
+          <option value="Pulsar">PULSARS</option>
+          <option value="Star Cluster">STAR CLUSTERS</option>
+          <option value="Nebula">NEBULAS</option>
+          <option value="Galaxy">GALAXIES</option>
+        </select>
+        <button
+          id="land-surface-btn"
+          class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition cursor-pointer"
+        >
+          Land Surface
+        </button>
+        <button
+          id="clear-filter-btn"
+          class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 transition cursor-pointer"
+        >
+          Clear
+        </button>
+        <button
+          id="new-system-btn"
+          class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 transition cursor-pointer"
+        >
+          New System
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Jump Pills -->
+    <div id="quick-chips" class="flex items-center gap-1.5 overflow-x-auto pb-1 pointer-events-auto custom-scroll"></div>
+  </div>
+
+  <!-- Right Inspector / Info HUD -->
+  <aside
+    id="info-hud"
+    class="fixed top-24 right-3 bottom-20 w-[calc(100vw-1.5rem)] sm:w-80 z-20 glass-panel rounded-2xl p-4 flex flex-col justify-between transition-all duration-200"
+  >
+    <div class="overflow-y-auto custom-scroll pr-1 space-y-3">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div>
+          <span id="body-type-badge" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30 mb-1">
+            Body
+          </span>
+          <h2 id="body-name" class="text-base font-bold text-white leading-snug">Select an Object</h2>
+          <p id="body-classification" class="text-xs text-slate-400">—</p>
+        </div>
+        <button
+          id="close-hud-btn"
+          title="Hide Info Panel"
+          class="text-xs px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer shrink-0"
+        >
+          ✕
+        </button>
+      </div>
+
+      <p id="body-description" class="text-xs text-slate-300 leading-relaxed">
+        Click any celestial body in 3D space or choose a quick-jump pill to inspect its properties.
+      </p>
+
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/90">
+          <div class="text-[10px] text-slate-400 uppercase">Radius</div>
+          <div id="stat-radius" class="font-semibold text-slate-100 mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/90">
+          <div class="text-[10px] text-slate-400 uppercase">Mass</div>
+          <div id="stat-mass" class="font-semibold text-slate-100 mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/90">
+          <div class="text-[10px] text-slate-400 uppercase">Temperature</div>
+          <div id="stat-temp" class="font-semibold text-slate-100 mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/90">
+          <div class="text-[10px] text-slate-400 uppercase">Age</div>
+          <div id="stat-age" class="font-semibold text-slate-100 mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/90 col-span-2">
+          <div class="text-[10px] text-slate-400 uppercase">Distance from Origin</div>
+          <div id="stat-distance" class="font-semibold text-slate-100 mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/90 col-span-2">
+          <div class="text-[10px] text-slate-400 uppercase">Atmosphere &amp; Surface</div>
+          <div id="stat-atmosphere" class="font-semibold text-sky-200 mt-0.5">—</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[10px] text-slate-400 uppercase font-semibold mb-1.5">Composition</div>
+        <div id="composition-list" class="space-y-1.5"></div>
+      </div>
+    </div>
+
+    <div class="pt-2.5 mt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+      <button
+        id="follow-toggle-btn"
+        class="flex-1 text-xs font-semibold py-2 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 hover:bg-emerald-500/30 transition cursor-pointer"
+      >
+        Follow: ON
+      </button>
+      <button
+        id="refocus-btn"
+        class="text-xs font-semibold py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+      >
+        Focus
+      </button>
+    </div>
+  </aside>
+
+  <!-- Re-open HUD button when closed -->
+  <button
+    id="open-hud-btn"
+    class="hidden fixed top-24 right-3 z-20 glass-panel text-xs font-semibold px-3 py-2 rounded-xl text-sky-300 hover:text-white cursor-pointer"
+  >
+    Info HUD
+  </button>
+
+  <!-- Bottom Control Bar -->
+  <div class="fixed bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-xl px-3 py-2 pointer-events-auto flex items-center gap-3">
+      <label class="flex items-center gap-2 text-xs text-slate-200">
+        <span>Time Speed</span>
+        <input id="time-speed-slider" type="range" min="0" max="5" step="0.1" value="1" class="w-24 accent-sky-400 cursor-pointer" />
+        <span id="time-speed-label" class="font-mono text-[11px] text-sky-300 w-9">1.0x</span>
+      </label>
+
+      <button
+        id="freeroam-toggle-btn"
+        class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+      >
+        Free Roam: OFF
+      </button>
+    </div>
+
+    <div class="glass-panel rounded-xl px-3 py-2 pointer-events-auto text-[11px] text-slate-300 flex items-center gap-3">
+      <span id="catalog-count-label">0 Objects</span>
+      <span class="hidden md:inline text-slate-400">Drag: Orbit • Scroll: Zoom • WASD/Arrows: Move • Shift/Ctrl: Speed • Click: Inspect</span>
+    </div>
+  </div>
+
+  <!-- Notification Toast -->
+  <div
+    id="toast-banner"
+    class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-30 glass-panel px-4 py-2 rounded-full text-xs text-sky-200 border border-sky-400/40"
+  ></div>
+
+  <script>
+    // =========================================================================
+    // 1. SCENE, CAMERA, RENDERER & ASTROPHYSICAL CONSTANTS
+    // =========================================================================
+    const container = document.getElementById('scene-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02040a);
+
+    const camera = new THREE.PerspectiveCamera(
+      52,
+      window.innerWidth / window.innerHeight,
+      0.25,
+      5000000000
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.92;
+    container.appendChild(renderer.domElement);
+
+    // Scene hierarchy groups
+    const backgroundSkyGroup = new THREE.Group();
+    const systemGroup = new THREE.Group();
+    const galaxyAndExoticsGroup = new THREE.Group();
+    const localGalaxiesGroup = new THREE.Group();
+    const universeStructureGroup = new THREE.Group();
+    const galaxyFadeList = [];
+    const galaxyClusterRegions = [];
+
+    scene.add(backgroundSkyGroup);
+    scene.add(systemGroup);
+    scene.add(galaxyAndExoticsGroup);
+    scene.add(localGalaxiesGroup);
+    scene.add(universeStructureGroup);
+
+    const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.44);
+    scene.add(ambientLight);
+
+    const starLight = new THREE.PointLight(0xfffbeb, 2.3, 18000, 0.4);
+    scene.add(starLight);
+
+    // Astrophysical constants & scale mappings
+    const SUN_RADIUS_KM = 696340;
+    const SUN_MASS_KG = 1.9885e30;
+    const EARTH_RADIUS_KM = 6371;
+    const EARTH_MASS_KG = 5.972e24;
+    const AU_IN_KM = 149597870.7;
+    const LIGHT_YEAR_IN_KM = 9.4607e12;
+
+    const LY_IN_SCENE_UNITS = 18.5;
+    const GALAXY_DIAMETER_LY = 93000;
+    const GALAXY_SCENE_RADIUS = (GALAXY_DIAMETER_LY * 0.5) * LY_IN_SCENE_UNITS * 0.11;
+    const UNIVERSE_DIAMETER_LY = 318e9;
+    const UNIVERSE_SCENE_RADIUS = 2200000 * 100;
+    const GALAXY_SEPARATION_MULT = 39;
+
+    const SMBH_DISTANCE_LY = 1280;
+    const SMBH_SIZE_AU = 1.119;
+    const SMBH_SIZE_KM = SMBH_SIZE_AU * AU_IN_KM;
+
+    const systemCenterWorldPos = new THREE.Vector3(0, 0, 0);
+    const smbhWorldPos = new THREE.Vector3(
+      0,
+      -420,
+      -SMBH_DISTANCE_LY * LY_IN_SCENE_UNITS
+    );
+
+    const PREFIXES = [
+      'Aether', 'Solstice', 'Vesper', 'Kaelen', 'Lyraen', 'Onyx', 'Hyperion', 'Caelum',
+      'Thalassa', 'Draconis', 'Aurelia', 'Nyx', 'Corvus', 'Helios', 'Valkyrie', 'Zephyr'
+    ];
+
+    const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+    const COMMON_GALAXY_CODES = ['GTX', 'ROI', 'NAL', 'MER'];
+
+    const STAR_CLASSES = [
+      {
+        code: 'O5V',
+        name: 'Blue Main-Sequence Star',
+        weight: 0.10,
+        color: '#60a5fa',
+        core: '#eff6ff',
+        flareColor: '#93c5fd',
+        radiusSolar: 9.2,
+        massSolar: 24.0,
+        tempK: 38500,
+        ageGyr: 0.012,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Ionized Hydrogen (H II)', pct: 71, color: '#60a5fa' },
+          { name: 'Helium (He)', pct: 27, color: '#93c5fd' },
+          { name: 'CNO Heavy Elements', pct: 2, color: '#e0f2fe' }
+        ]
+      },
+      {
+        code: 'B2V',
+        name: 'Blue-White Star',
+        weight: 0.14,
+        color: '#93c5fd',
+        core: '#f8fafc',
+        flareColor: '#bfdbfe',
+        radiusSolar: 4.6,
+        massSolar: 7.4,
+        tempK: 18500,
+        ageGyr: 0.08,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Hydrogen (H)', pct: 72, color: '#93c5fd' },
+          { name: 'Helium (He)', pct: 26, color: '#bae6fd' },
+          { name: 'Metals', pct: 2, color: '#e2e8f0' }
+        ]
+      },
+      {
+        code: 'A1V',
+        name: 'White Main-Sequence Star',
+        weight: 0.15,
+        color: '#e2e8f0',
+        core: '#ffffff',
+        flareColor: '#cbd5e1',
+        radiusSolar: 2.1,
+        massSolar: 2.3,
+        tempK: 9400,
+        ageGyr: 0.65,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Hydrogen (H)', pct: 73, color: '#e2e8f0' },
+          { name: 'Helium (He)', pct: 25, color: '#cbd5e1' },
+          { name: 'Metals', pct: 2, color: '#94a3b8' }
+        ]
+      },
+      {
+        code: 'F5V',
+        name: 'Yellow-White Star',
+        weight: 0.14,
+        color: '#fef08a',
+        core: '#fefce8',
+        flareColor: '#fde047',
+        radiusSolar: 1.45,
+        massSolar: 1.38,
+        tempK: 6650,
+        ageGyr: 2.4,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Hydrogen (H)', pct: 73, color: '#fef08a' },
+          { name: 'Helium (He)', pct: 25, color: '#fde047' },
+          { name: 'Heavy Elements', pct: 2, color: '#facc15' }
+        ]
+      },
+      {
+        code: 'G2V',
+        name: 'Yellow Dwarf Star',
+        weight: 0.16,
+        color: '#facc15',
+        core: '#fffbeb',
+        flareColor: '#fb923c',
+        radiusSolar: 1.0,
+        massSolar: 1.0,
+        tempK: 5778,
+        ageGyr: 4.6,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Hydrogen (H)', pct: 73.5, color: '#facc15' },
+          { name: 'Helium (He)', pct: 24.8, color: '#fef08a' },
+          { name: 'Oxygen, Carbon & Iron', pct: 1.7, color: '#fb923c' }
+        ]
+      },
+      {
+        code: 'K3V',
+        name: 'Orange Dwarf Star',
+        weight: 0.13,
+        color: '#fb923c',
+        core: '#ffedd5',
+        flareColor: '#f97316',
+        radiusSolar: 0.78,
+        massSolar: 0.74,
+        tempK: 4650,
+        ageGyr: 7.8,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Hydrogen (H)', pct: 74, color: '#fb923c' },
+          { name: 'Helium (He)', pct: 24, color: '#fdba74' },
+          { name: 'Metals', pct: 2, color: '#ea580c' }
+        ]
+      },
+      {
+        code: 'M4V',
+        name: 'Red Dwarf Star',
+        weight: 0.11,
+        color: '#ef4444',
+        core: '#fee2e2',
+        flareColor: '#dc2626',
+        radiusSolar: 0.42,
+        massSolar: 0.28,
+        tempK: 3150,
+        ageGyr: 10.4,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Convective Hydrogen (H)', pct: 75, color: '#ef4444' },
+          { name: 'Helium (He)', pct: 23, color: '#fca5a5' },
+          { name: 'Metals', pct: 2, color: '#b91c1c' }
+        ]
+      },
+      {
+        code: 'M1III',
+        name: 'Red Giant Star',
+        weight: 0.035,
+        color: '#fb7185',
+        core: '#ffe4e6',
+        flareColor: '#f97316',
+        radiusSolar: 26.0,
+        massSolar: 1.9,
+        tempK: 3680,
+        ageGyr: 8.9,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Expanded Hydrogen Shell', pct: 62, color: '#fb7185' },
+          { name: 'Helium Core (He)', pct: 35, color: '#fbbf24' },
+          { name: 'Heavy Elements', pct: 3, color: '#f97316' }
+        ]
+      },
+      {
+        code: 'DA2',
+        name: 'White Dwarf Remnant',
+        weight: 0.025,
+        color: '#bae6fd',
+        core: '#ffffff',
+        flareColor: '#7dd3fc',
+        radiusSolar: 0.014,
+        massSolar: 0.68,
+        tempK: 16200,
+        ageGyr: 9.6,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Carbon-Oxygen Degenerate Core', pct: 96, color: '#bae6fd' },
+          { name: 'Thin Hydrogen/Helium Crust', pct: 4, color: '#e0f2fe' }
+        ]
+      },
+      {
+        code: 'L3V',
+        name: 'Brown Dwarf',
+        weight: 0.02,
+        color: '#c084fc',
+        core: '#f3e8ff',
+        flareColor: '#a855f7',
+        radiusSolar: 0.11,
+        massSolar: 0.045,
+        tempK: 1850,
+        ageGyr: 5.2,
+        isQuasiStar: false,
+        composition: [
+          { name: 'Molecular Hydrogen (H₂)', pct: 77, color: '#c084fc' },
+          { name: 'Helium (He)', pct: 21, color: '#d8b4fe' },
+          { name: 'Silicate & Iron Condensates', pct: 2, color: '#9333ea' }
+        ]
+      },
+      {
+        code: 'QS-BH',
+        name: 'Quasi-Star (Black Hole Star)',
+        weight: 0.008,
+        color: '#fbbf24',
+        core: '#fef9c3',
+        flareColor: '#f59e0b',
+        radiusSolar: 14360,
+        massSolar: 4200,
+        tempK: 4250,
+        ageGyr: 0.004,
+        isQuasiStar: true,
+        composition: [
+          { name: 'Massive Hydrogen Envelope', pct: 75, color: '#fbbf24' },
+          { name: 'Helium & CNO Plasma', pct: 24, color: '#fde047' },
+          { name: 'Core Black Hole Accretion', pct: 1, color: '#f97316' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. MATH, FORMATTING & PROCEDURAL TEXTURE HELPERS
+    // =========================================================================
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function rand(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function pickStarClass(allowQuasi = true) {
+      const pool = allowQuasi ? STAR_CLASSES : STAR_CLASSES.filter(s => !s.isQuasiStar);
+      const total = pool.reduce((acc, item) => acc + item.weight, 0);
+      let r = Math.random() * total;
+      for (const item of pool) {
+        r -= item.weight;
+        if (r <= 0) return item;
+      }
+      return pool[0];
+    }
+
+    function formatScientific(num, digits = 2) {
+      if (!isFinite(num) || num === 0) return '0';
+      const abs = Math.abs(num);
+      if (abs >= 1000000 || abs < 0.01) {
+        return num.toExponential(digits);
+      }
+      return num.toLocaleString(undefined, { maximumFractionDigits: digits });
+    }
+
+    function formatAge(ageGyr) {
+      if (ageGyr < 0.02) {
+        return `${(ageGyr * 1000).toFixed(1)} Million yrs`;
+      }
+      return `${ageGyr.toFixed(2)} Billion yrs`;
+    }
+
+    function formatShortGalaxyName(seqIndex) {
+      const code = COMMON_GALAXY_CODES[seqIndex % COMMON_GALAXY_CODES.length];
+      return `${code}-${seqIndex + 1}`;
+    }
+
+    function createGlowTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.22, 'rgba(255, 255, 255, 0.72)');
+      grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.22)');
+      grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const sharedGlowTexture = createGlowTexture();
+
+    function createSoftPointTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.4, 'rgba(255, 255, 255, 0.65)');
+      grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const sharedSoftPointTexture = createSoftPointTexture();
+
+    function createNebulaCloudTexture(hexColor = '#38bdf8') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const base = new THREE.Color(hexColor);
+      const r = Math.round(base.r * 255);
+      const g = Math.round(base.g * 255);
+      const b = Math.round(base.b * 255);
+
+      ctx.clearRect(0, 0, 256, 256);
+      for (let i = 0; i < 28; i++) {
+        const cx = rand(55, 201);
+        const cy = rand(55, 201);
+        const rad = rand(36, 92);
+        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.24)`);
+        grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.09)`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    function createBodySurfaceTexture(primaryHex, secondaryHex, kind = 'rocky') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = primaryHex;
+      ctx.fillRect(0, 0, 256, 128);
+
+      if (kind === 'banded') {
+        for (let y = 0; y < 128; y += 8) {
+          ctx.fillStyle = secondaryHex;
+          ctx.globalAlpha = 0.14 + 0.16 * Math.sin(y * 0.25);
+          ctx.fillRect(0, y, 256, rand(3, 8));
+        }
+      } else {
+        for (let i = 0; i < 90; i++) {
+          ctx.fillStyle = i % 2 === 0 ? secondaryHex : primaryHex;
+          ctx.globalAlpha = rand(0.08, 0.24);
+          ctx.beginPath();
+          ctx.arc(rand(0, 256), rand(0, 128), rand(4, 22), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.globalAlpha = 1;
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    function createStarPhotosphereTexture(starClass) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+      if (starClass.isQuasiStar) {
+        grad.addColorStop(0.0, '#fef9c3');
+        grad.addColorStop(0.55, '#fbbf24');
+        grad.addColorStop(0.88, '#f59e0b');
+        grad.addColorStop(1.0, '#fffbeb');
+      } else {
+        grad.addColorStop(0.0, starClass.core || '#ffffff');
+        grad.addColorStop(0.58, starClass.color);
+        grad.addColorStop(1.0, starClass.flareColor || starClass.color);
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+
+      const cells = starClass.isQuasiStar ? 240 : 130;
+      for (let i = 0; i < cells; i++) {
+        const x = rand(10, 246);
+        const y = rand(10, 246);
+        const r = starClass.isQuasiStar ? rand(2.5, 8.5) : rand(3.5, 15);
+        const cGrad = ctx.createRadialGradient(x, y, 0, x, y, r);
+        if (starClass.isQuasiStar) {
+          cGrad.addColorStop(0, 'rgba(255, 251, 235, 0.42)');
+          cGrad.addColorStop(0.6, 'rgba(245, 158, 11, 0.24)');
+          cGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        } else {
+          cGrad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+          cGrad.addColorStop(1, 'rgba(0, 0, 0, 0.06)');
+        }
+        ctx.fillStyle = cGrad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    function createCurvedSolarFlares(radius, flareColor, count = 6) {
+      const flareGroup = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({
+        color: flareColor,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+
+      for (let i = 0; i < count; i++) {
+        const startAngle = (i / count) * Math.PI * 2 + rand(-0.2, 0.2);
+        const arcSpan = rand(0.28, 0.55);
+        const peakOut = radius * rand(1.12, 1.32);
+        const pts = [];
+        for (let s = 0; s <= 10; s++) {
+          const t = s / 10;
+          const arch = Math.sin(t * Math.PI);
+          const rr = radius * 0.96 + (peakOut - radius * 0.96) * arch;
+          const ang = startAngle + (t - 0.5) * arcSpan;
+          pts.push(new THREE.Vector3(Math.cos(ang) * rr, Math.sin(arch * Math.PI * 0.4) * radius * 0.14, Math.sin(ang) * rr));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tubeGeo = new THREE.TubeGeometry(curve, 14, Math.max(0.4, radius * 0.025), 6, false);
+        const mesh = new THREE.Mesh(tubeGeo, mat);
+        mesh.rotation.set(rand(-0.5, 0.5), rand(0, Math.PI * 2), rand(-0.5, 0.5));
+        flareGroup.add(mesh);
+      }
+
+      return flareGroup;
+    }
+
+    function createRealisticStarVisuals(starClass, radius, opts = {}) {
+      const group = new THREE.Group();
+      const coronaMult = opts.coronaScaleMult || 1.0;
+      const flareCount = opts.flareCount !== undefined ? opts.flareCount : 6;
+
+      const sphereMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 40, 40),
+        new THREE.MeshBasicMaterial({
+          map: createStarPhotosphereTexture(starClass),
+          color: '#ffffff'
+        })
+      );
+      group.add(sphereMesh);
+
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: sharedGlowTexture,
+          color: starClass.isQuasiStar ? '#fbbf24' : starClass.color,
+          transparent: true,
+          opacity: starClass.isQuasiStar ? 0.58 : 0.46,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      const hScale = radius * (starClass.isQuasiStar ? 4.4 : 3.8) * coronaMult;
+      halo.scale.set(hScale, hScale, 1);
+      group.add(halo);
+
+      if (!starClass.isQuasiStar && flareCount > 0) {
+        group.add(createCurvedSolarFlares(radius, starClass.flareColor || starClass.color, flareCount));
+      }
+
+      return { group, sphereMesh, halo };
+    }
+
+    function createRealisticBlackHoleMesh(horizonRadius, diskColor = '#fb923c') {
+      const group = new THREE.Group();
+
+      const horizon = new THREE.Mesh(
+        new THREE.SphereGeometry(horizonRadius, 48, 48),
+        new THREE.MeshBasicMaterial({ color: 0x000000 })
+      );
+      group.add(horizon);
+
+      const lensingBulge = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: sharedGlowTexture,
+          color: '#fde68a',
+          transparent: true,
+          opacity: 0.52,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      lensingBulge.scale.set(horizonRadius * 4.4, horizonRadius * 4.8, 1);
+      group.add(lensingBulge);
+
+      const einsteinVerticalRing = new THREE.Mesh(
+        new THREE.TorusGeometry(horizonRadius * 1.32, Math.max(0.22, horizonRadius * 0.055), 20, 72),
+        new THREE.MeshBasicMaterial({
+          color: '#fef3c7',
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      einsteinVerticalRing.rotation.y = Math.PI * 0.25;
+      group.add(einsteinVerticalRing);
+
+      const photonRing = new THREE.Mesh(
+        new THREE.TorusGeometry(horizonRadius * 1.16, Math.max(0.25, horizonRadius * 0.05), 20, 72),
+        new THREE.MeshBasicMaterial({
+          color: '#fef08a',
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      photonRing.rotation.x = Math.PI * 0.44;
+      group.add(photonRing);
+
+      const innerHotRing = new THREE.Mesh(
+        new THREE.RingGeometry(horizonRadius * 1.24, horizonRadius * 1.95, 72, 2),
+        new THREE.MeshBasicMaterial({
+          color: '#fffbeb',
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      innerHotRing.rotation.x = Math.PI * 0.44;
+      group.add(innerHotRing);
+
+      const disk = new THREE.Mesh(
+        new THREE.RingGeometry(horizonRadius * 1.9, horizonRadius * 4.4, 72, 6),
+        new THREE.MeshBasicMaterial({
+          color: diskColor,
+          transparent: true,
+          opacity: 0.64,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      disk.rotation.x = Math.PI * 0.44;
+      group.add(disk);
+
+      const outerFaintDisk = new THREE.Mesh(
+        new THREE.RingGeometry(horizonRadius * 4.3, horizonRadius * 6.2, 64, 2),
+        new THREE.MeshBasicMaterial({
+          color: '#7c2d12',
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      outerFaintDisk.rotation.x = Math.PI * 0.44;
+      group.add(outerFaintDisk);
+
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: sharedGlowTexture,
+          color: diskColor,
+          transparent: true,
+          opacity: 0.48,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      glow.scale.set(horizonRadius * 8.2, horizonRadius * 7.4, 1);
+      group.add(glow);
+
+      return { group, horizon, lensingBulge, einsteinVerticalRing, photonRing, innerHotRing, disk, outerFaintDisk, glow };
+    }
+
+    function createPlanetaryAtmosphere(radius, atmoConfig) {
+      if (!atmoConfig || atmoConfig.thickness <= 0.01) return null;
+      const thick = Math.max(0.03, Math.min(0.65, atmoConfig.thickness));
+      const atmoGroup = new THREE.Group();
+
+      const shellMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * (1 + thick * 0.45), 36, 36),
+        new THREE.MeshStandardMaterial({
+          color: atmoConfig.color || '#38bdf8',
+          emissive: atmoConfig.glowColor || atmoConfig.color || '#38bdf8',
+          emissiveIntensity: 0.14 + thick * 0.35,
+          roughness: 0.95,
+          metalness: 0.0,
+          transparent: true,
+          opacity: Math.min(0.72, 0.14 + thick * 0.72),
+          depthWrite: false
+        })
+      );
+      atmoGroup.add(shellMesh);
+
+      if (thick >= 0.22) {
+        const hazeSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: sharedGlowTexture,
+            color: atmoConfig.glowColor || atmoConfig.color || '#7dd3fc',
+            transparent: true,
+            opacity: Math.min(0.45, 0.12 + thick * 0.42),
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        const hSize = radius * (2.25 + thick * 1.4);
+        hazeSprite.scale.set(hSize, hSize, 1);
+        atmoGroup.add(hazeSprite);
+      }
+
+      return { group: atmoGroup, shellMesh, config: atmoConfig };
+    }
+
+    // =========================================================================
+    // 3. SELECTION, CAMERA FLIGHT & ZERO-DRIFT STATE
+    // =========================================================================
+    const selectableBodies = [];
+    const orbitingObjects = [];
+    const galacticOrbiters = [];
+    const orbitLines = [];
+
+    let selectedBody = null;
+    let followEnabled = true;
+    let freeRoamEnabled = false;
+    let previousFollowedPos = null;
+    let cameraFlight = null;
+    const keysPressed = new Set();
+    let freeRoamSpeedMultiplier = 1.0;
+
+    let isDragging = false;
+    let pointerDownPos = { x: 0, y: 0 };
+    let prevPointerPos = { x: 0, y: 0 };
+    let surfaceLandingState = null;
+
+    const lookTarget = new THREE.Vector3(0, 0, 0);
+    const orbitAngles = {
+      yaw: 0.42,
+      pitch: 0.30,
+      distance: 190
+    };
+
+    function applyOrbitAnglesToCamera() {
+      const cosPitch = Math.cos(orbitAngles.pitch);
+      const sinPitch = Math.sin(orbitAngles.pitch);
+      const cosYaw = Math.cos(orbitAngles.yaw);
+      const sinYaw = Math.sin(orbitAngles.yaw);
+
+      const offsetX = orbitAngles.distance * cosPitch * sinYaw;
+      const offsetY = orbitAngles.distance * sinPitch;
+      const offsetZ = orbitAngles.distance * cosPitch * cosYaw;
+
+      camera.position.set(
+        lookTarget.x + offsetX,
+        lookTarget.y + offsetY,
+        lookTarget.z + offsetZ
+      );
+      camera.lookAt(lookTarget);
+    }
+
+    function syncOrbitAnglesFromCameraAndTarget() {
+      const dx = camera.position.x - lookTarget.x;
+      const dy = camera.position.y - lookTarget.y;
+      const dz = camera.position.z - lookTarget.z;
+      const dist = Math.max(0.001, Math.hypot(dx, dy, dz));
+      orbitAngles.distance = dist;
+      orbitAngles.pitch = Math.asin(Math.max(-0.9999, Math.min(0.9999, dy / dist)));
+      orbitAngles.yaw = Math.atan2(dx, dz);
+    }
+
+    // =========================================================================
+    // 4. UI REFERENCES & INSPECTOR / CATALOG HELPERS
+    // =========================================================================
+    const systemTitleEl = document.getElementById('system-title');
+    const systemClassTagEl = document.getElementById('system-class-tag');
+    const systemSubtitleEl = document.getElementById('system-subtitle');
+    const starBadgeDotEl = document.getElementById('star-badge-dot');
+
+    const searchInputEl = document.getElementById('search-input');
+    const categoryFilterEl = document.getElementById('category-filter');
+    const landSurfaceBtn = document.getElementById('land-surface-btn');
+    const clearFilterBtn = document.getElementById('clear-filter-btn');
+    const newSystemBtn = document.getElementById('new-system-btn');
+    const quickChipsEl = document.getElementById('quick-chips');
+
+    const infoHudEl = document.getElementById('info-hud');
+    const closeHudBtn = document.getElementById('close-hud-btn');
+    const openHudBtn = document.getElementById('open-hud-btn');
+    const bodyTypeBadgeEl = document.getElementById('body-type-badge');
+    const bodyNameEl = document.getElementById('body-name');
+    const bodyClassificationEl = document.getElementById('body-classification');
+    const bodyDescriptionEl = document.getElementById('body-description');
+
+    const statRadiusEl = document.getElementById('stat-radius');
+    const statMassEl = document.getElementById('stat-mass');
+    const statTempEl = document.getElementById('stat-temp');
+    const statAgeEl = document.getElementById('stat-age');
+    const statDistanceEl = document.getElementById('stat-distance');
+    const statAtmosphereEl = document.getElementById('stat-atmosphere');
+    const compositionListEl = document.getElementById('composition-list');
+
+    const followToggleBtn = document.getElementById('follow-toggle-btn');
+    const refocusBtn = document.getElementById('refocus-btn');
+    const timeSpeedSlider = document.getElementById('time-speed-slider');
+    const timeSpeedLabel = document.getElementById('time-speed-label');
+    const freeroamToggleBtn = document.getElementById('freeroam-toggle-btn');
+    const catalogCountLabel = document.getElementById('catalog-count-label');
+    const toastBannerEl = document.getElementById('toast-banner');
+
+    function updateFollowButtonUI() {
+      if (followEnabled) {
+        followToggleBtn.textContent = 'Follow: ON';
+        followToggleBtn.className =
+          'flex-1 text-xs font-semibold py-2 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 hover:bg-emerald-500/30 transition cursor-pointer';
+      } else {
+        followToggleBtn.textContent = 'Follow: OFF';
+        followToggleBtn.className =
+          'flex-1 text-xs font-semibold py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer';
+      }
+    }
+
+    function updateFreeRoamButtonUI() {
+      if (freeRoamEnabled) {
+        freeroamToggleBtn.textContent = 'Free Roam: ON';
+        freeroamToggleBtn.className =
+          'text-xs font-semibold px-2.5 py-1 rounded-lg bg-sky-500/25 text-sky-300 border border-sky-400/40 transition cursor-pointer';
+      } else {
+        freeroamToggleBtn.textContent = 'Free Roam: OFF';
+        freeroamToggleBtn.className =
+          'text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer';
+      }
+    }
+
+    function hardStopAllCameraMotion() {
+      cameraFlight = null;
+      followEnabled = false;
+      previousFollowedPos = null;
+      updateFollowButtonUI();
+    }
+
+    function startCameraFlight(targetPos, viewDistance, duration = 0.9) {
+      const startLook = lookTarget.clone();
+      const startCam = camera.position.clone();
+      const endLook = targetPos.clone();
+
+      const dir = new THREE.Vector3().subVectors(camera.position, lookTarget);
+      if (dir.lengthSq() < 0.0001) {
+        dir.set(0.35, 0.25, 0.9).normalize();
+      } else {
+        dir.normalize();
+      }
+      const endCam = endLook.clone().addScaledVector(dir, Math.max(2.5, viewDistance));
+
+      cameraFlight = {
+        startLook,
+        endLook,
+        startCam,
+        endCam,
+        elapsed: 0,
+        duration: Math.max(0.15, duration)
+      };
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      toastBannerEl.textContent = msg;
+      toastBannerEl.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toastBannerEl.classList.add('hidden');
+      }, 2600);
+    }
+
+    function getBodyWorldPosition(body, outVec = new THREE.Vector3()) {
+      if (body && body.mesh && body.mesh.parent) {
+        body.mesh.getWorldPosition(outVec);
+      } else if (body && body.fallbackPos) {
+        outVec.copy(body.fallbackPos);
+      }
+      return outVec;
+    }
+
+    function updateAtmospheresDayNight() {
+      const sunPos = getBodyWorldPosition(selectableBodies[0] || { fallbackPos: systemCenterWorldPos });
+      const bodyPos = new THREE.Vector3();
+      const toSun = new THREE.Vector3();
+
+      for (const b of selectableBodies) {
+        if (!b.atmosphereVisual || !b.mesh) continue;
+        b.mesh.getWorldPosition(bodyPos);
+        toSun.subVectors(sunPos, bodyPos).normalize();
+        const dayFactor = Math.max(0.08, Math.min(1.0, (toSun.y + toSun.x * 0.45 + 0.55) * 0.65));
+        const mat = b.atmosphereVisual.shellMesh.material;
+        const baseOp = Math.min(0.72, 0.14 + b.atmosphereVisual.config.thickness * 0.72);
+        mat.opacity = baseOp * (0.35 + 0.65 * dayFactor);
+        mat.emissiveIntensity = (0.06 + b.atmosphereVisual.config.thickness * 0.25) * dayFactor;
+      }
+    }
+
+    function enterSurfaceLanding(body) {
+      if (!body || !body.hasSurface || !body.mesh) {
+        showToast('This object does not have a solid surface to land on');
+        return;
+      }
+      hardStopAllCameraMotion();
+      freeRoamEnabled = false;
+      updateFreeRoamButtonUI();
+
+      const surfPos = getBodyWorldPosition(body);
+      const radialDir = new THREE.Vector3().subVectors(camera.position, surfPos);
+      if (radialDir.lengthSq() < 0.0001) {
+        radialDir.set(0.2, 0.85, 0.48);
+      }
+      radialDir.normalize();
+
+      const rVis = Math.max(0.8, body.visualRadius || 4);
+      const atmoThick = body.atmosphereInfo ? body.atmosphereInfo.thickness : 0.05;
+      const surfaceAltitude = rVis * (1 + Math.min(0.45, atmoThick * 0.35) + 0.045);
+
+      const camSurfacePos = surfPos.clone().addScaledVector(radialDir, surfaceAltitude);
+      const tangent = new THREE.Vector3(-radialDir.z, Math.max(0.12, Math.abs(radialDir.y) * 0.25), radialDir.x).normalize();
+      const horizonTarget = surfPos.clone().addScaledVector(radialDir, rVis * 0.72).addScaledVector(tangent, rVis * 2.2);
+
+      camera.position.copy(camSurfacePos);
+      lookTarget.copy(horizonTarget);
+      camera.up.copy(radialDir);
+      camera.lookAt(lookTarget);
+      syncOrbitAnglesFromCameraAndTarget();
+
+      surfaceLandingState = {
+        body,
+        radialDir: radialDir.clone(),
+        altitude: surfaceAltitude
+      };
+      followEnabled = true;
+      previousFollowedPos = surfPos.clone();
+      updateFollowButtonUI();
+
+      const atmoLabel = body.atmosphereInfo ? `${body.atmosphereInfo.label}` : 'Vacuum / Thin Crust';
+      showToast(`Landed on ${body.name} (${atmoLabel}) — Drag to look around`);
+    }
+
+    function selectBody(body, options = {}) {
+      if (!body) return;
+      selectedBody = body;
+      surfaceLandingState = null;
+
+      bodyTypeBadgeEl.textContent = body.objectType || 'Celestial Body';
+      bodyNameEl.textContent = body.name || 'Unnamed Object';
+      bodyClassificationEl.textContent = body.classification || body.objectType || '—';
+      bodyDescriptionEl.textContent = body.description || 'No description available.';
+
+      if (body.radiusKm >= 1e7) {
+        statRadiusEl.textContent = `${formatScientific(body.radiusKm, 2)} km`;
+      } else {
+        statRadiusEl.textContent = `${formatScientific(body.radiusKm, 0)} km`;
+      }
+
+      statMassEl.textContent = body.massDisplay || `${formatScientific(body.massKg, 2)} kg`;
+      statTempEl.textContent = body.tempK !== undefined ? `${Math.round(body.tempK).toLocaleString()} K` : '—';
+      statAgeEl.textContent = body.ageDisplay || '—';
+
+      const worldPos = getBodyWorldPosition(body);
+      const distUnits = worldPos.distanceTo(systemCenterWorldPos);
+      const distLy = distUnits / LY_IN_SCENE_UNITS;
+      if (distLy >= 2.0) {
+        statDistanceEl.textContent = `${formatScientific(distLy, 1)} ly (${formatScientific(distUnits, 0)} u)`;
+      } else {
+        const distAu = distUnits / 260;
+        statDistanceEl.textContent = `${formatScientific(distAu, 2)} AU (${formatScientific(distUnits, 0)} u)`;
+      }
+
+      if (body.atmosphereInfo) {
+        statAtmosphereEl.textContent = `${body.atmosphereInfo.label} • ${body.hasSurface ? 'Landable Surface' : 'No Solid Surface'}`;
+      } else {
+        statAtmosphereEl.textContent = `${body.hasSurface ? 'Solid Surface' : 'Non-Surface / Deep Space'}`;
+      }
+
+      landSurfaceBtn.disabled = !body.hasSurface;
+      landSurfaceBtn.className = body.hasSurface
+        ? 'text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition cursor-pointer'
+        : 'text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-900/60 text-slate-500 border border-slate-800 cursor-not-allowed';
+
+      compositionListEl.innerHTML = '';
+      const comps = body.composition || [];
+      for (const item of comps) {
+        const row = document.createElement('div');
+        row.className = 'space-y-1';
+        row.innerHTML = `
+          <div class="flex justify-between text-[11px] text-slate-300">
+            <span>${item.name}</span>
+            <span class="font-mono text-slate-400">${item.pct}%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full" style="width:${Math.min(100, Math.max(2, item.pct))}%; background:${item.color || '#38bdf8'}"></div>
+          </div>
+        `;
+        compositionListEl.appendChild(row);
+      }
+
+      if (options.enableFollow !== undefined) {
+        followEnabled = options.enableFollow;
+      } else {
+        followEnabled = true;
+      }
+      freeRoamEnabled = false;
+      previousFollowedPos = worldPos.clone();
+      updateFollowButtonUI();
+      updateFreeRoamButtonUI();
+
+      if (options.fly !== false) {
+        const baseRadius = Math.max(1.2, body.visualRadius || 4);
+        const dist = options.viewDistance || Math.max(baseRadius * 4.2, 18);
+        startCameraFlight(worldPos, dist, options.duration || 0.9);
+      }
+    }
+
+    function registerSelectableBody(bodyData) {
+      if (bodyData.mesh) {
+        bodyData.mesh.userData.bodyData = bodyData;
+        bodyData.mesh.traverse(child => {
+          child.userData.bodyData = bodyData;
+        });
+      }
+      selectableBodies.push(bodyData);
+      return bodyData;
+    }
+
+    function refreshSearchAndChips() {
+      const query = (searchInputEl.value || '').trim().toLowerCase();
+      const cat = categoryFilterEl.value;
+
+      const filtered = selectableBodies.filter(b => {
+        const matchesCat = cat === 'ALL' || b.objectType === cat;
+        const atmoText = b.atmosphereInfo ? b.atmosphereInfo.label.toLowerCase() : '';
+        const matchesText =
+          !query ||
+          (b.name && b.name.toLowerCase().includes(query)) ||
+          (b.classification && b.classification.toLowerCase().includes(query)) ||
+          (b.objectType && b.objectType.toLowerCase().includes(query)) ||
+          atmoText.includes(query);
+        return matchesCat && matchesText;
+      });
+
+      catalogCountLabel.textContent = `${filtered.length} / ${selectableBodies.length} Objects`;
+
+      quickChipsEl.innerHTML = '';
+      const maxChips = 450;
+      for (const b of filtered.slice(0, maxChips)) {
+        const btn = document.createElement('button');
+        const isSelected = selectedBody && selectedBody.id === b.id;
+        btn.textContent = b.name;
+        btn.className = isSelected
+          ? 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-sky-500/30 text-sky-200 border border-sky-400/60 shrink-0 cursor-pointer'
+          : 'text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-900/85 hover:bg-slate-800 text-slate-300 border border-slate-700/70 shrink-0 transition cursor-pointer';
+        btn.addEventListener('click', () => {
+          camera.up.set(0, 1, 0);
+          selectBody(b, { fly: true, enableFollow: true });
+          refreshSearchAndChips();
+        });
+        quickChipsEl.appendChild(btn);
+      }
+      if (filtered.length > maxChips) {
+        const moreSpan = document.createElement('span');
+        moreSpan.textContent = `+${filtered.length - maxChips} matching objects (type to narrow)`;
+        moreSpan.className = 'text-[11px] text-slate-400 px-2 shrink-0';
+        quickChipsEl.appendChild(moreSpan);
+      }
+    }
+
+    // =========================================================================
+    // 5. GALAXY MORPHOLOGY & CURSED ANOMALY ENGINE (SPIRAL, ELLIPTICAL, IRREGULAR)
+    // =========================================================================
+    let activeGalaxyShapeType = 'Spiral';
+    let activeGalaxyIsCursed = false;
+
+    function pickGalaxyMorphology(forceSpiral = false) {
+      const cursedRoll = Math.random();
+      const isCursed = cursedRoll < 0.08;
+      if (forceSpiral) {
+        return { galaxyType: 'Spiral', isCursed };
+      }
+      const typeRoll = Math.random();
+      let galaxyType = 'Spiral';
+      if (typeRoll < 0.45) {
+        galaxyType = 'Spiral';
+      } else if (typeRoll < 0.75) {
+        galaxyType = 'Elliptical';
+      } else {
+        galaxyType = 'Irregular';
+      }
+      return { galaxyType, isCursed };
+    }
+
+    function computeGalaxyPoint(opts) {
+      const {
+        galaxyType = 'Spiral',
+        isCursed = false,
+        idx = 0,
+        frac = 0.5,
+        radius = GALAXY_SCENE_RADIUS,
+        spiralArms = 6,
+        armProfile = 'main',
+        armSpreadRad = 0.24,
+        verticalSpreadFrac = 0.058,
+        shapeSeed = 0
+      } = opts;
+
+      let localPos;
+
+      if (galaxyType === 'Elliptical') {
+        const u = Math.random() * 2 - 1;
+        const theta = Math.random() * Math.PI * 2;
+        const rNorm = Math.pow(Math.random(), 0.56) * Math.max(0.05, frac);
+        const sinPhi = Math.sqrt(Math.max(0, 1 - u * u));
+        const rx = radius * 1.04;
+        const ry = radius * 0.48;
+        const rz = radius * 0.76;
+        localPos = new THREE.Vector3(
+          rx * rNorm * sinPhi * Math.cos(theta),
+          ry * rNorm * u,
+          rz * rNorm * sinPhi * Math.sin(theta)
+        );
+      } else if (galaxyType === 'Irregular') {
+        const clumpCount = 6;
+        const clumpIdx = idx % clumpCount;
+        const clumpAngle = (clumpIdx / clumpCount) * Math.PI * 2 + 0.42;
+        const clumpDist = radius * (0.18 + ((clumpIdx * 0.17) % 0.62));
+        const cx = Math.cos(clumpAngle) * clumpDist;
+        const cz = Math.sin(clumpAngle) * clumpDist;
+        const cy = Math.sin(clumpIdx * 1.9) * radius * 0.13;
+        const spread = radius * (0.16 + frac * 0.34);
+        const a1 = rand(0, Math.PI * 2);
+        const a2 = rand(-Math.PI * 0.42, Math.PI * 0.42);
+        const dist = Math.pow(Math.random(), 0.68) * spread;
+        localPos = new THREE.Vector3(
+          cx + Math.cos(a1) * Math.cos(a2) * dist,
+          cy + Math.sin(a2) * dist * 0.6,
+          cz + Math.sin(a1) * Math.cos(a2) * dist
+        );
+      } else {
+        let rMin = radius * 0.04;
+        let rMax = radius;
+        let twistRate = 4.5 + Math.sin(shapeSeed * 1.7) * 0.9;
+        let spreadMult = 1.0;
+
+        if (armProfile === 'inner') {
+          rMin = radius * 0.025;
+          rMax = radius * 0.54;
+          twistRate = 3.4 + Math.cos(shapeSeed * 2.1) * 0.6;
+          spreadMult = 0.78;
+        } else if (armProfile === 'cut') {
+          rMin = radius * 0.11;
+          rMax = radius * 0.78;
+          twistRate = 4.2 + Math.sin(shapeSeed * 1.3) * 0.7;
+          spreadMult = 0.62;
+        } else if (armProfile === 'outerFaint') {
+          rMin = radius * 0.56;
+          rMax = radius * 1.14;
+          twistRate = 5.2 + Math.cos(shapeSeed * 0.9) * 0.8;
+          spreadMult = 1.35;
+        }
+
+        const r = rMin + frac * (rMax - rMin);
+        const armIdx = idx % spiralArms;
+        const baseAngle = (armIdx / spiralArms) * Math.PI * 2 + shapeSeed * 0.35;
+        const waveWarp =
+          Math.sin(frac * Math.PI * 3.5 + armIdx * 1.3 + shapeSeed) * 0.22 +
+          Math.cos(frac * Math.PI * 7.0 - armIdx * 0.7 - shapeSeed * 0.5) * 0.09;
+        const radialClump = Math.sin(frac * Math.PI * 5.0 + armIdx + shapeSeed) * armSpreadRad * 0.36;
+        const cutGap = armProfile === 'cut' && Math.sin(frac * Math.PI * 6.0 + armIdx * 2.1) < -0.55 ? 0.16 : 0;
+        const angle = baseAngle + frac * twistRate + waveWarp + radialClump + cutGap + rand(-armSpreadRad * spreadMult, armSpreadRad * spreadMult);
+        const outerWarp = Math.pow(Math.max(0, frac - 0.55), 1.6) * radius * 0.058 * Math.sin(baseAngle + frac * 2.5 + shapeSeed);
+        const y = rand(-1, 1) * radius * verticalSpreadFrac * (1 - frac * 0.42) + outerWarp;
+
+        localPos = new THREE.Vector3(
+          Math.cos(angle) * r,
+          y,
+          Math.sin(angle) * r
+        );
+      }
+
+      if (isCursed) {
+        const knotT = (frac * 4.5 + (idx % 5) * 0.4) * Math.PI;
+        const twistAngle = Math.sin(knotT * 2.0) * 1.15 + Math.cos(localPos.x / Math.max(1, radius) * 6.0) * 0.45;
+        const cosA = Math.cos(twistAngle);
+        const sinA = Math.sin(twistAngle);
+        const rx = localPos.x * cosA - localPos.z * sinA;
+        const rz = localPos.x * sinA + localPos.z * cosA;
+        const spike = 1.0 + 0.36 * Math.pow(Math.abs(Math.sin(knotT * 3.0)), 4.0);
+        const ry = localPos.y * spike + Math.sin(knotT * 2.5) * radius * 0.14;
+        localPos.set(rx * spike, ry, rz * spike);
+      }
+
+      return localPos;
+    }
+
+    // =========================================================================
+    // 6. CLEAN BACKGROUND SKY
+    // =========================================================================
+    function buildBackgroundSky() {
+      while (backgroundSkyGroup.children.length > 0) {
+        backgroundSkyGroup.remove(backgroundSkyGroup.children[0]);
+      }
+    }
+
+    // =========================================================================
+    // 7. HOME SYSTEM GENERATOR (STAR / RARE QUASI-STAR, PLANETS, MOONS, ORBITS)
+    // =========================================================================
+    function clearSystemGroup() {
+      while (systemGroup.children.length > 0) {
+        systemGroup.remove(systemGroup.children[0]);
+      }
+      orbitingObjects.length = 0;
+      orbitLines.length = 0;
+    }
+
+    function generateStarSystem(seedStarClass = null) {
+      clearSystemGroup();
+      selectableBodies.length = 0;
+      galacticOrbiters.length = 0;
+
+      const starClass = seedStarClass || pickStarClass(true);
+      const sysPrefix = pick(PREFIXES);
+      const sysName = `${sysPrefix} System`;
+      const starName = starClass.isQuasiStar
+        ? `${sysPrefix} Quasi-Star QS-${Math.floor(rand(100, 999))}`
+        : `${sysPrefix} Prime`;
+
+      const starSceneRadius = starClass.isQuasiStar ? 92 : 28;
+      systemGroup.position.copy(systemCenterWorldPos);
+
+      const starVisuals = createRealisticStarVisuals(starClass, starSceneRadius, {
+        coronaScaleMult: starClass.isQuasiStar ? 1.25 : 1.05,
+        flareCount: starClass.isQuasiStar ? 0 : 7
+      });
+      systemGroup.add(starVisuals.group);
+
+      starLight.color.set(starClass.color);
+      starLight.position.copy(systemCenterWorldPos);
+      starBadgeDotEl.style.backgroundColor = starClass.color;
+
+      const starRadiusKm = starClass.radiusSolar * SUN_RADIUS_KM;
+      const starMassKg = starClass.massSolar * SUN_MASS_KG;
+
+      const primaryStarBody = registerSelectableBody({
+        id: 'primary-star',
+        name: starName,
+        objectType: 'Star',
+        classification: `${starClass.code} • ${starClass.name}`,
+        description: starClass.isQuasiStar
+          ? `An extraordinarily rare ~10^10 km scale quasi-star powered by a nascent black hole accreting inside a colossal convective hydrogen-helium envelope.`
+          : `Primary ${starClass.name.toLowerCase()} anchoring the ${sysName} with convective photosphere activity and stellar radiation.`,
+        mesh: starVisuals.group,
+        visualRadius: starSceneRadius,
+        hasSurface: false,
+        radiusKm: starRadiusKm,
+        massKg: starMassKg,
+        massDisplay: `${formatScientific(starClass.massSolar, 2)} M☉`,
+        tempK: starClass.tempK,
+        ageDisplay: formatAge(starClass.ageGyr),
+        composition: starClass.composition,
+        fallbackPos: systemCenterWorldPos.clone()
+      });
+
+      const orbitRadii = [
+        starSceneRadius + 240,
+        starSceneRadius + 520,
+        starSceneRadius + 860,
+        starSceneRadius + 1240,
+        starSceneRadius + 1680
+      ];
+      const moonCounts = [2, 3, 4, 3, 2];
+
+      const planetPalette = [
+        { primary: '#d97706', secondary: '#78350f', kind: 'rocky', cls: 'Silicate Terrestrial World', desc: 'Sun-scorched rocky planet with metal-rich crust and cratered plains.', atmo: { label: 'Thin Silicate Haze', thickness: 0.06, color: '#f59e0b', glowColor: '#fbbf24' } },
+        { primary: '#0284c7', secondary: '#e0f2fe', kind: 'banded', cls: 'Ocean & Cloud World', desc: 'Temperate world featuring deep liquid oceans, swirling cloud bands, and active weather.', atmo: { label: 'Moderate Nitrogen-Oxygen', thickness: 0.16, color: '#38bdf8', glowColor: '#7dd3fc' } },
+        { primary: '#c2410c', secondary: '#fdba74', kind: 'banded', cls: 'Gas Giant', desc: 'Massive hydrogen-helium gas giant wrapped in high-velocity zonal jet streams.', atmo: { label: 'Ultra-Thick Hydrogen Envelope', thickness: 0.48, color: '#fb923c', glowColor: '#fdba74' } },
+        { primary: '#2563eb', secondary: '#93c5fd', kind: 'banded', cls: 'Ice Giant', desc: 'Outer ice giant rich in water, ammonia, and methane ices.', atmo: { label: 'Very Thick Methane-Haze', thickness: 0.38, color: '#60a5fa', glowColor: '#bae6fd' } },
+        { primary: '#475569', secondary: '#cbd5e1', kind: 'rocky', cls: 'Cryo-Rocky World', desc: 'Distant cold world with nitrogen frost plains and ancient impact basins.', atmo: { label: 'Ultra-Thin Frost Exosphere', thickness: 0.03, color: '#94a3b8', glowColor: '#cbd5e1' } }
+      ];
+
+      for (let p = 0; p < orbitRadii.length; p++) {
+        const orbitR = orbitRadii[p];
+        const pts = [];
+        for (let s = 0; s <= 128; s++) {
+          const a = (s / 128) * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(a) * orbitR, 0, Math.sin(a) * orbitR));
+        }
+        const lineMat = new THREE.LineBasicMaterial({
+          color: 0x64748b,
+          transparent: true,
+          opacity: 0.24
+        });
+        const orbitLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat);
+        systemGroup.add(orbitLine);
+        orbitLines.push({ line: orbitLine, baseOpacity: 0.24 });
+
+        const pivot = new THREE.Group();
+        pivot.rotation.y = rand(0, Math.PI * 2);
+        systemGroup.add(pivot);
+
+        const pRadiusVisual = p === 2 ? rand(13, 16) : p === 3 ? rand(10, 12.5) : rand(6.5, 9.5);
+        const pal = planetPalette[p % planetPalette.length];
+
+        const planetGroup = new THREE.Group();
+        planetGroup.position.set(orbitR, 0, 0);
+        pivot.add(planetGroup);
+
+        const planetMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(pRadiusVisual, 32, 32),
+          new THREE.MeshStandardMaterial({
+            map: createBodySurfaceTexture(pal.primary, pal.secondary, pal.kind),
+            roughness: 0.72,
+            metalness: 0.08
+          })
+        );
+        planetGroup.add(planetMesh);
+
+        const pAtmo = createPlanetaryAtmosphere(pRadiusVisual, pal.atmo);
+        if (pAtmo) {
+          planetGroup.add(pAtmo.group);
+        }
+
+        if (p === 2) {
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(pRadiusVisual * 1.35, pRadiusVisual * 2.1, 48),
+            new THREE.MeshBasicMaterial({
+              color: '#cbd5e1',
+              transparent: true,
+              opacity: 0.34,
+              side: THREE.DoubleSide
+            })
+          );
+          ring.rotation.x = Math.PI * 0.42;
+          planetGroup.add(ring);
+        }
+
+        const pRadiusEarth = p === 2 ? rand(9, 11.5) : p === 3 ? rand(3.6, 4.4) : rand(0.75, 1.45);
+        const pMassEarth = p === 2 ? rand(240, 340) : p === 3 ? rand(14, 22) : rand(0.45, 2.1);
+
+        const planetBody = registerSelectableBody({
+          id: `planet-${p}`,
+          name: `${starName} ${ROMAN_NUMERALS[p] || (p + 1)}`,
+          objectType: 'Planet',
+          classification: pal.cls,
+          description: pal.desc,
+          mesh: planetMesh,
+          visualRadius: pRadiusVisual,
+          hasSurface: true,
+          atmosphereInfo: pal.atmo,
+          atmosphereVisual: pAtmo,
+          radiusKm: pRadiusEarth * EARTH_RADIUS_KM,
+          massKg: pMassEarth * EARTH_MASS_KG,
+          massDisplay: `${formatScientific(pMassEarth, 2)} M⊕`,
+          tempK: Math.max(65, Math.round(starClass.tempK * 0.045 / Math.sqrt(p + 1))),
+          ageDisplay: formatAge(starClass.ageGyr),
+          composition: [
+            { name: p >= 2 ? 'Hydrogen & Helium' : 'Silicate Mantle', pct: 68, color: pal.primary },
+            { name: p >= 2 ? 'Volatiles & Ices' : 'Iron-Nickel Core', pct: 24, color: pal.secondary },
+            { name: 'Trace Elements', pct: 8, color: '#94a3b8' }
+          ],
+          fallbackPos: systemCenterWorldPos.clone()
+        });
+
+        const orbitSpeed = (0.042 / (p + 1)) * rand(0.85, 1.15);
+        orbitingObjects.push({ pivot, spinMesh: planetMesh, speed: orbitSpeed, spinSpeed: 0.25 });
+
+        const mCount = moonCounts[p] || 2;
+        for (let m = 0; m < mCount; m++) {
+          const moonOrbitR = pRadiusVisual + 12 + m * 9.5;
+          const moonPivot = new THREE.Group();
+          moonPivot.rotation.y = rand(0, Math.PI * 2);
+          moonPivot.rotation.x = rand(-0.22, 0.22);
+          planetGroup.add(moonPivot);
+
+          const moonVisR = Math.max(1.4, pRadiusVisual * rand(0.16, 0.26));
+          const moonMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(moonVisR, 18, 18),
+            new THREE.MeshStandardMaterial({
+              map: createBodySurfaceTexture('#94a3b8', '#475569', 'rocky'),
+              roughness: 0.88
+            })
+          );
+          moonMesh.position.set(moonOrbitR, 0, 0);
+          moonPivot.add(moonMesh);
+
+          const hasMoonAtmo = m === 0 && p >= 1;
+          const moonAtmoCfg = hasMoonAtmo
+            ? { label: 'Thin Cryo-Vapor', thickness: 0.05, color: '#cbd5e1', glowColor: '#e2e8f0' }
+            : null;
+          const moonAtmoVis = moonAtmoCfg ? createPlanetaryAtmosphere(moonVisR, moonAtmoCfg) : null;
+          if (moonAtmoVis) {
+            moonMesh.add(moonAtmoVis.group);
+          }
+
+          const moonRadiusKm = rand(650, 2650);
+          const moonMassKg = rand(1.2e20, 1.5e23);
+
+          registerSelectableBody({
+            id: `moon-${p}-${m}`,
+            name: `${starName} ${ROMAN_NUMERALS[p] || (p + 1)} Moon ${m + 1}`,
+            objectType: 'Moon',
+            classification: 'Natural Satellite',
+            description: `Tidally locked natural satellite orbiting ${planetBody.name}.`,
+            mesh: moonMesh,
+            visualRadius: moonVisR,
+            hasSurface: true,
+            atmosphereInfo: moonAtmoCfg,
+            atmosphereVisual: moonAtmoVis,
+            radiusKm: moonRadiusKm,
+            massKg: moonMassKg,
+            massDisplay: `${formatScientific(moonMassKg, 2)} kg`,
+            tempK: Math.max(40, Math.round(planetBody.tempK * 0.85)),
+            ageDisplay: formatAge(starClass.ageGyr),
+            composition: [
+              { name: 'Silicate Rock', pct: 64, color: '#94a3b8' },
+              { name: 'Water Ice', pct: 26, color: '#cbd5e1' },
+              { name: 'Metallic Core', pct: 10, color: '#64748b' }
+            ],
+            fallbackPos: systemCenterWorldPos.clone()
+          });
+
+          orbitingObjects.push({
+            pivot: moonPivot,
+            spinMesh: moonMesh,
+            speed: rand(0.35, 0.75) * (m % 2 === 0 ? 1 : -1),
+            spinSpeed: 0.3
+          });
+        }
+      }
+
+      systemTitleEl.textContent = sysName;
+      systemClassTagEl.textContent = starClass.isQuasiStar ? 'QUASI-STAR' : starClass.code;
+      systemSubtitleEl.textContent = `Space of the Overnight • ${starName} • 5 Planets • ${moonCounts.reduce((a, b) => a + b, 0)} Moons`;
+
+      return { primaryStarBody, sysName, starClass };
+    }
+
+    // =========================================================================
+    // 8. GALAXY, EXOTICS, LOCAL GALAXIES, CLUSTER & UNIVERSE STRUCTURE
+    // =========================================================================
+    function clearGalaxyAndExotics() {
+      while (galaxyAndExoticsGroup.children.length > 0) {
+        galaxyAndExoticsGroup.remove(galaxyAndExoticsGroup.children[0]);
+      }
+      while (localGalaxiesGroup.children.length > 0) {
+        localGalaxiesGroup.remove(localGalaxiesGroup.children[0]);
+      }
+      while (universeStructureGroup.children.length > 0) {
+        universeStructureGroup.remove(universeStructureGroup.children[0]);
+      }
+      galaxyFadeList.length = 0;
+      galaxyClusterRegions.length = 0;
+    }
+
+    function buildSpiralGalaxyAndExotics(homeSystemInfo) {
+      clearGalaxyAndExotics();
+
+      const morph = pickGalaxyMorphology(true);
+      activeGalaxyShapeType = morph.galaxyType;
+      activeGalaxyIsCursed = morph.isCursed;
+      const homeShapeSeed = rand(0, Math.PI * 2);
+      const spiralArms = Math.random() < 0.5 ? 6 : 5;
+
+      const galaxyPivot = new THREE.Group();
+      galaxyPivot.position.copy(smbhWorldPos);
+      galaxyAndExoticsGroup.add(galaxyPivot);
+
+      const homeFadeItems = [];
+      galaxyFadeList.push({
+        group: galaxyPivot,
+        center: smbhWorldPos.clone(),
+        fadeStart: GALAXY_SCENE_RADIUS * 6.0,
+        fadeEnd: GALAXY_SCENE_RADIUS * 16.0,
+        items: homeFadeItems
+      });
+
+      const starCount = 110000;
+      const positions = new Float32Array(starCount * 3);
+      const colors = new Float32Array(starCount * 3);
+
+      const colCoreYellow = new THREE.Color('#eab308');
+      const colGalacticBlue = new THREE.Color('#3b82f6');
+      const colSkyCyan = new THREE.Color('#60a5fa');
+      const colBrownDust = new THREE.Color('#78350f');
+      const colWarmAmber = new THREE.Color('#b45309');
+      const colSoftSilver = new THREE.Color('#94a3b8');
+
+      for (let i = 0; i < starCount; i++) {
+        const frac = Math.pow(Math.random(), 0.78);
+        const profileRoll = Math.random();
+        let armProfile = 'main';
+        if (profileRoll < 0.22) armProfile = 'inner';
+        else if (profileRoll < 0.42) armProfile = 'cut';
+        else if (profileRoll > 0.84) armProfile = 'outerFaint';
+
+        const p = computeGalaxyPoint({
+          galaxyType: activeGalaxyShapeType,
+          isCursed: activeGalaxyIsCursed,
+          idx: i,
+          frac,
+          radius: GALAXY_SCENE_RADIUS,
+          spiralArms,
+          armProfile,
+          armSpreadRad: 0.23,
+          verticalSpreadFrac: 0.055,
+          shapeSeed: homeShapeSeed
+        });
+
+        positions[i * 3] = p.x;
+        positions[i * 3 + 1] = p.y;
+        positions[i * 3 + 2] = p.z;
+
+        const c = new THREE.Color();
+        const colorRoll = Math.random();
+        if (frac < 0.16) {
+          c.copy(colCoreYellow).lerp(colWarmAmber, Math.random() * 0.45);
+        } else if (colorRoll < 0.52) {
+          c.copy(colGalacticBlue).lerp(colSkyCyan, Math.random() * 0.5);
+        } else if (colorRoll < 0.76) {
+          c.copy(colBrownDust).lerp(colWarmAmber, Math.random() * 0.4);
+        } else {
+          c.copy(colSoftSilver).lerp(colGalacticBlue, Math.random() * 0.35);
+        }
+
+        const brightnessDimmer = 0.30;
+        c.multiplyScalar(brightnessDimmer * (0.65 + 0.35 * (1 - frac * 0.45)));
+
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+      }
+
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const starMat = new THREE.PointsMaterial({
+        size: 15.0,
+        map: sharedSoftPointTexture,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      const galaxyPoints = new THREE.Points(starGeo, starMat);
+      galaxyPivot.add(galaxyPoints);
+      homeFadeItems.push({ mat: starMat, baseOpacity: starMat.opacity });
+
+      const bulgeSprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: sharedGlowTexture,
+          color: '#ca8a04',
+          transparent: true,
+          opacity: 0.24,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      bulgeSprite.scale.set(GALAXY_SCENE_RADIUS * 0.56, GALAXY_SCENE_RADIUS * 0.24, 1);
+      galaxyPivot.add(bulgeSprite);
+      homeFadeItems.push({ mat: bulgeSprite.material, baseOpacity: bulgeSprite.material.opacity });
+
+      const armGlowCount = 54;
+      for (let g = 0; g < armGlowCount; g++) {
+        const gFrac = 0.12 + (g / armGlowCount) * 0.82;
+        const gProfile = g % 4 === 0 ? 'cut' : g % 5 === 0 ? 'inner' : 'main';
+        const gp = computeGalaxyPoint({
+          galaxyType: activeGalaxyShapeType,
+          isCursed: activeGalaxyIsCursed,
+          idx: g * 19,
+          frac: gFrac,
+          radius: GALAXY_SCENE_RADIUS,
+          spiralArms,
+          armProfile: gProfile,
+          armSpreadRad: 0.14,
+          verticalSpreadFrac: 0.025,
+          shapeSeed: homeShapeSeed
+        });
+
+        const isBrownWisp = g % 4 === 3;
+        const glowSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: sharedGlowTexture,
+            color: isBrownWisp ? '#78350f' : '#2563eb',
+            transparent: true,
+            opacity: isBrownWisp ? 0.11 : 0.085,
+            blending: isBrownWisp ? THREE.NormalBlending : THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        const sSize = GALAXY_SCENE_RADIUS * (isBrownWisp ? 0.22 : 0.28);
+        glowSprite.position.copy(gp);
+        glowSprite.scale.set(sSize, sSize * 0.45, 1);
+        galaxyPivot.add(glowSprite);
+        homeFadeItems.push({ mat: glowSprite.material, baseOpacity: glowSprite.material.opacity });
+      }
+
+      const smbhVisuals = createRealisticBlackHoleMesh(24, '#f59e0b');
+      smbhVisuals.group.position.copy(smbhWorldPos);
+      galaxyAndExoticsGroup.add(smbhVisuals.group);
+
+      registerSelectableBody({
+        id: 'core-smbh',
+        name: 'Galactic Core Supermassive Black Hole',
+        objectType: 'Black Hole',
+        classification: 'Supermassive Kerr Black Hole',
+        description: `Supermassive black hole anchoring the spiral galaxy${activeGalaxyIsCursed ? ' with a rare cursed topological twist' : ''}.`,
+        mesh: smbhVisuals.group,
+        visualRadius: 24,
+        hasSurface: false,
+        radiusKm: SMBH_SIZE_KM,
+        massKg: 4.3e6 * SUN_MASS_KG,
+        massDisplay: '4.30 × 10⁶ M☉',
+        tempK: 1400000,
+        ageDisplay: '12.8 Billion yrs',
+        composition: [
+          { name: 'Event Horizon Singularity', pct: 85, color: '#0f172a' },
+          { name: 'Relativistic Accretion Plasma', pct: 15, color: '#f59e0b' }
+        ],
+        fallbackPos: smbhWorldPos.clone()
+      });
+
+      function placeInsideGalaxy(
+        fracMin,
+        fracMax,
+        idx,
+        profile = 'main',
+        customCenter = smbhWorldPos,
+        customRadius = GALAXY_SCENE_RADIUS * 0.92,
+        customType = activeGalaxyShapeType,
+        customCursed = activeGalaxyIsCursed,
+        customArms = spiralArms,
+        customSeed = homeShapeSeed
+      ) {
+        const frac = rand(fracMin, fracMax);
+        const localPt = computeGalaxyPoint({
+          galaxyType: customType,
+          isCursed: customCursed,
+          idx,
+          frac,
+          radius: customRadius,
+          spiralArms: customArms,
+          armProfile: profile,
+          armSpreadRad: 0.18,
+          verticalSpreadFrac: 0.04,
+          shapeSeed: customSeed
+        });
+        const worldPt = localPt.clone().add(customCenter);
+        const orbitRadius = Math.hypot(localPt.x, localPt.z);
+        const startAngle = Math.atan2(localPt.z, localPt.x);
+        const angularSpeed = 0.0035 / (1 + orbitRadius / 1600);
+        return { worldPt, localPt, orbitRadius, startAngle, angularSpeed };
+      }
+
+      const sharedStarGeo = new THREE.SphereGeometry(1, 12, 12);
+      const sharedPlanetGeo = new THREE.SphereGeometry(1, 10, 10);
+      const sharedMoonGeo = new THREE.SphereGeometry(1, 8, 8);
+      const sharedHoleGeo = new THREE.SphereGeometry(1, 12, 12);
+      const sharedDiskGeo = new THREE.RingGeometry(1.3, 2.8, 18);
+
+      const planetSharedMats = [
+        new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+        new THREE.MeshBasicMaterial({ color: '#d97706' }),
+        new THREE.MeshBasicMaterial({ color: '#2563eb' }),
+        new THREE.MeshBasicMaterial({ color: '#c2410c' })
+      ];
+      const moonSharedMat = new THREE.MeshBasicMaterial({ color: '#94a3b8' });
+      const rogueSharedMat = new THREE.MeshBasicMaterial({ color: '#64748b' });
+      const holeSharedMat = new THREE.MeshBasicMaterial({ color: '#090d16' });
+      const diskSharedMat = new THREE.MeshBasicMaterial({
+        color: '#f59e0b',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55
+      });
+      const pulsarSharedMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+      const clusterMat = new THREE.MeshBasicMaterial({ color: '#93c5fd' });
+
+      const neighborStarCount = 140;
+      let quasiStarsSpawned = homeSystemInfo.starClass.isQuasiStar ? 1 : 0;
+
+      for (let n = 0; n < neighborStarCount; n++) {
+        const allowQuasi = quasiStarsSpawned < 1 && Math.random() < 0.004;
+        const nClass = pickStarClass(allowQuasi);
+        if (nClass.isQuasiStar) quasiStarsSpawned++;
+
+        const nName = `${PREFIXES[n % PREFIXES.length]} ${nClass.isQuasiStar ? 'Quasi-Star' : 'Star'} #${n + 1}`;
+        const nVisRadius = nClass.isQuasiStar ? 46 : rand(6.5, 12.5);
+        const loc = placeInsideGalaxy(0.12, 0.94, n * 13 + 3, n % 3 === 0 ? 'inner' : n % 4 === 0 ? 'cut' : 'main');
+
+        let starObj3D;
+        if (nClass.isQuasiStar || n < 14) {
+          const vis = createRealisticStarVisuals(nClass, nVisRadius, {
+            coronaScaleMult: nClass.isQuasiStar ? 1.2 : 1.0,
+            flareCount: nClass.isQuasiStar ? 0 : 4
+          });
+          vis.group.position.copy(loc.worldPt);
+          galaxyAndExoticsGroup.add(vis.group);
+          starObj3D = vis.group;
+        } else {
+          const sMesh = new THREE.Mesh(
+            sharedStarGeo,
+            new THREE.MeshBasicMaterial({ color: nClass.color })
+          );
+          sMesh.scale.setScalar(nVisRadius);
+          sMesh.position.copy(loc.worldPt);
+          galaxyAndExoticsGroup.add(sMesh);
+          starObj3D = sMesh;
+        }
+
+        const nBody = registerSelectableBody({
+          id: `gal-star-${n}`,
+          name: nName,
+          objectType: 'Star',
+          classification: `${nClass.code} • ${nClass.name}`,
+          description: `Individual ${nClass.name.toLowerCase()} inside the spiral galaxy.`,
+          mesh: starObj3D,
+          visualRadius: nVisRadius,
+          hasSurface: false,
+          radiusKm: nClass.radiusSolar * SUN_RADIUS_KM,
+          massKg: nClass.massSolar * SUN_MASS_KG,
+          massDisplay: `${formatScientific(nClass.massSolar, 2)} M☉`,
+          tempK: nClass.tempK,
+          ageDisplay: formatAge(nClass.ageGyr),
+          composition: nClass.composition,
+          fallbackPos: loc.worldPt.clone()
+        });
+
+        galacticOrbiters.push({
+          obj: starObj3D,
+          bodyData: nBody,
+          orbitRadius: loc.orbitRadius,
+          yOffset: loc.localPt.y,
+          angle: loc.startAngle,
+          speed: loc.angularSpeed
+        });
+
+        if (n % 3 === 0) {
+          const sysPlanets = n % 6 === 0 ? 2 : 1;
+          for (let sp = 0; sp < sysPlanets; sp++) {
+            const pDist = nVisRadius + 18 + sp * 14;
+            const pVisR = rand(2.4, 4.2);
+            const pPivot = new THREE.Group();
+            pPivot.position.copy(loc.worldPt);
+            pPivot.rotation.y = rand(0, Math.PI * 2);
+            galaxyAndExoticsGroup.add(pPivot);
+
+            const pMesh = new THREE.Mesh(sharedPlanetGeo, planetSharedMats[(n + sp) % planetSharedMats.length]);
+            pMesh.scale.setScalar(pVisR);
+            pMesh.position.set(pDist, 0, 0);
+            pPivot.add(pMesh);
+
+            const pName = `${nName} ${ROMAN_NUMERALS[sp] || (sp + 1)}`;
+            const pAtmoCfg = sp % 2 === 0
+              ? { label: 'Dense Cloud Deck', thickness: 0.34, color: '#38bdf8', glowColor: '#bae6fd' }
+              : { label: 'Thin Mineral Haze', thickness: 0.07, color: '#d97706', glowColor: '#fbbf24' };
+            const pAtmoVis = createPlanetaryAtmosphere(pVisR, pAtmoCfg);
+            if (pAtmoVis) {
+              pMesh.add(pAtmoVis.group);
+            }
+
+            const pBody = registerSelectableBody({
+              id: `gal-sys-planet-${n}-${sp}`,
+              name: pName,
+              objectType: 'Planet',
+              classification: 'Galactic Exoplanet',
+              description: `Exoplanet orbiting ${nName} inside the galaxy.`,
+              mesh: pMesh,
+              visualRadius: pVisR,
+              hasSurface: true,
+              atmosphereInfo: pAtmoCfg,
+              atmosphereVisual: pAtmoVis,
+              radiusKm: rand(0.8, 8.5) * EARTH_RADIUS_KM,
+              massKg: rand(0.6, 160) * EARTH_MASS_KG,
+              massDisplay: `${formatScientific(rand(0.6, 160), 2)} M⊕`,
+              tempK: rand(90, 920),
+              ageDisplay: formatAge(nClass.ageGyr),
+              composition: [
+                { name: 'Silicates & Volatiles', pct: 74, color: '#38bdf8' },
+                { name: 'Core & Mantle', pct: 26, color: '#64748b' }
+              ],
+              fallbackPos: loc.worldPt.clone()
+            });
+
+            orbitingObjects.push({
+              pivot: pPivot,
+              spinMesh: pMesh,
+              speed: rand(0.08, 0.18),
+              spinSpeed: 0.25
+            });
+
+            galacticOrbiters.push({
+              obj: pPivot,
+              bodyData: pBody,
+              orbitRadius: loc.orbitRadius,
+              yOffset: loc.localPt.y,
+              angle: loc.startAngle,
+              speed: loc.angularSpeed
+            });
+
+            const moonVisR = Math.max(1.1, pVisR * 0.24);
+            const moonMesh = new THREE.Mesh(sharedMoonGeo, moonSharedMat);
+            moonMesh.scale.setScalar(moonVisR);
+            moonMesh.position.set(pVisR + 6.5, 0.8, 0);
+            pMesh.add(moonMesh);
+
+            registerSelectableBody({
+              id: `gal-sys-moon-${n}-${sp}`,
+              name: `${pName} Moon`,
+              objectType: 'Moon',
+              classification: 'Exo-Satellite',
+              description: `Satellite orbiting ${pName}.`,
+              mesh: moonMesh,
+              visualRadius: moonVisR,
+              hasSurface: true,
+              radiusKm: rand(550, 2200),
+              massKg: rand(9e19, 9e22),
+              massDisplay: `${formatScientific(rand(9e19, 9e22), 2)} kg`,
+              tempK: rand(65, 650),
+              ageDisplay: formatAge(nClass.ageGyr),
+              composition: [
+                { name: 'Rock & Ice', pct: 85, color: '#94a3b8' },
+                { name: 'Dense Core', pct: 15, color: '#475569' }
+              ],
+              fallbackPos: loc.worldPt.clone()
+            });
+          }
+        }
+      }
+
+      for (let b = 0; b < 220; b++) {
+        const bhVisR = rand(5.5, 10.5);
+        const loc = placeInsideGalaxy(0.14, 0.9, b * 29 + 7, 'main');
+
+        let bhObj3D;
+        if (b < 8) {
+          const bhVis = createRealisticBlackHoleMesh(bhVisR, b % 2 === 0 ? '#fb923c' : '#60a5fa');
+          bhVis.group.position.copy(loc.worldPt);
+          galaxyAndExoticsGroup.add(bhVis.group);
+          bhObj3D = bhVis.group;
+        } else {
+          const bhGrp = new THREE.Group();
+          bhGrp.position.copy(loc.worldPt);
+          const core = new THREE.Mesh(sharedHoleGeo, holeSharedMat);
+          core.scale.setScalar(bhVisR);
+          const disk = new THREE.Mesh(sharedDiskGeo, diskSharedMat);
+          disk.scale.setScalar(bhVisR);
+          disk.rotation.x = Math.PI * 0.42;
+          bhGrp.add(core, disk);
+          galaxyAndExoticsGroup.add(bhGrp);
+          bhObj3D = bhGrp;
+        }
+
+        const bhBody = registerSelectableBody({
+          id: `gal-bh-${b}`,
+          name: `Black Hole BH-${b + 1}`,
+          objectType: 'Black Hole',
+          classification: 'Stellar-Mass Black Hole',
+          description: 'Compact black hole orbiting inside the spiral galaxy.',
+          mesh: bhObj3D,
+          visualRadius: bhVisR,
+          hasSurface: false,
+          radiusKm: rand(20, 52),
+          massKg: rand(7, 42) * SUN_MASS_KG,
+          massDisplay: `${formatScientific(rand(7, 42), 1)} M☉`,
+          tempK: 920000,
+          ageDisplay: formatAge(rand(3.5, 11.8)),
+          composition: [
+            { name: 'Event Horizon', pct: 88, color: '#0f172a' },
+            { name: 'Accretion Disk', pct: 12, color: '#f59e0b' }
+          ],
+          fallbackPos: loc.worldPt.clone()
+        });
+
+        galacticOrbiters.push({
+          obj: bhObj3D,
+          bodyData: bhBody,
+          orbitRadius: loc.orbitRadius,
+          yOffset: loc.localPt.y,
+          angle: loc.startAngle,
+          speed: loc.angularSpeed
+        });
+      }
+
+      for (let pu = 0; pu < 195; pu++) {
+        const loc = placeInsideGalaxy(0.14, 0.9, pu * 37 + 11, 'cut');
+        const pMesh = new THREE.Mesh(sharedStarGeo, pulsarSharedMat);
+        pMesh.scale.setScalar(rand(4.2, 7.2));
+        pMesh.position.copy(loc.worldPt);
+        galaxyAndExoticsGroup.add(pMesh);
+
+        const puBody = registerSelectableBody({
+          id: `pulsar-${pu}`,
+          name: `Pulsar PSR-${1800 + pu * 7}`,
+          objectType: 'Pulsar',
+          classification: 'Rotating Neutron Pulsar',
+          description: 'Rapidly spinning neutron star emitting intense electromagnetic pulses.',
+          mesh: pMesh,
+          visualRadius: 6,
+          hasSurface: false,
+          radiusKm: 12.2,
+          massKg: 1.6 * SUN_MASS_KG,
+          massDisplay: '1.60 M☉',
+          tempK: 650000,
+          ageDisplay: formatAge(rand(0.04, 2.5)),
+          composition: [
+            { name: 'Neutron Matter', pct: 95, color: '#38bdf8' },
+            { name: 'Crust & Magnetosphere', pct: 5, color: '#bae6fd' }
+          ],
+          fallbackPos: loc.worldPt.clone()
+        });
+
+        galacticOrbiters.push({
+          obj: pMesh,
+          bodyData: puBody,
+          orbitRadius: loc.orbitRadius,
+          yOffset: loc.localPt.y,
+          angle: loc.startAngle,
+          speed: loc.angularSpeed
+        });
+      }
+
+      for (let rp = 0; rp < 280; rp++) {
+        const loc = placeInsideGalaxy(0.18, 0.98, rp * 43 + 5, 'outerFaint');
+        const rpVisR = rand(4.0, 7.0);
+        const rpMesh = new THREE.Mesh(sharedPlanetGeo, rogueSharedMat);
+        rpMesh.scale.setScalar(rpVisR);
+        rpMesh.position.copy(loc.worldPt);
+        galaxyAndExoticsGroup.add(rpMesh);
+
+        const rpAtmoCfg = { label: 'Frigid Methane Veil', thickness: 0.11, color: '#64748b', glowColor: '#94a3b8' };
+        const rpAtmoVis = createPlanetaryAtmosphere(rpVisR, rpAtmoCfg);
+        if (rpAtmoVis) {
+          rpMesh.add(rpAtmoVis.group);
+        }
+
+        const rpBody = registerSelectableBody({
+          id: `rogue-${rp}`,
+          name: `Rogue Planet #${rp + 1}`,
+          objectType: 'Rogue Planet',
+          classification: 'Interstellar Rogue Planet',
+          description: 'Free-floating planetary body wandering through interstellar space.',
+          mesh: rpMesh,
+          visualRadius: rpVisR,
+          hasSurface: true,
+          atmosphereInfo: rpAtmoCfg,
+          atmosphereVisual: rpAtmoVis,
+          radiusKm: rand(1.1, 10.0) * EARTH_RADIUS_KM,
+          massKg: rand(1.2, 210) * EARTH_MASS_KG,
+          massDisplay: `${formatScientific(rand(1.2, 210), 2)} M⊕`,
+          tempK: rand(30, 90),
+          ageDisplay: formatAge(rand(2.0, 10.5)),
+          composition: [
+            { name: 'Frozen Volatiles', pct: 54, color: '#64748b' },
+            { name: 'Silicate & Iron Core', pct: 46, color: '#334155' }
+          ],
+          fallbackPos: loc.worldPt.clone()
+        });
+
+        galacticOrbiters.push({
+          obj: rpMesh,
+          bodyData: rpBody,
+          orbitRadius: loc.orbitRadius,
+          yOffset: loc.localPt.y,
+          angle: loc.startAngle,
+          speed: loc.angularSpeed
+        });
+      }
+
+      for (let sc = 0; sc < 220; sc++) {
+        const loc = placeInsideGalaxy(0.16, 0.9, sc * 53 + 2, 'main');
+        const scVisR = rand(12, 24);
+        const scMesh = new THREE.Mesh(sharedStarGeo, clusterMat);
+        scMesh.scale.setScalar(scVisR);
+        scMesh.position.copy(loc.worldPt);
+        galaxyAndExoticsGroup.add(scMesh);
+
+        const scBody = registerSelectableBody({
+          id: `cluster-${sc}`,
+          name: `Star Cluster CL-${100 + sc}`,
+          objectType: 'Star Cluster',
+          classification: 'Open & Globular Star Cluster',
+          description: 'Bound grouping of stars sharing a common origin and gravitational well.',
+          mesh: scMesh,
+          visualRadius: scVisR,
+          hasSurface: false,
+          radiusKm: 42 * LIGHT_YEAR_IN_KM,
+          massKg: 1.5e5 * SUN_MASS_KG,
+          massDisplay: '1.50 × 10⁵ M☉',
+          tempK: 6200,
+          ageDisplay: formatAge(rand(1.0, 11.5)),
+          composition: [
+            { name: 'Cluster Stars', pct: 84, color: '#93c5fd' },
+            { name: 'Gas & Remnants', pct: 16, color: '#fbbf24' }
+          ],
+          fallbackPos: loc.worldPt.clone()
+        });
+
+        galacticOrbiters.push({
+          obj: scMesh,
+          bodyData: scBody,
+          orbitRadius: loc.orbitRadius,
+          yOffset: loc.localPt.y,
+          angle: loc.startAngle,
+          speed: loc.angularSpeed
+        });
+      }
+
+      const nebulaPalette = ['#2563eb', '#7c3aed', '#0ea5e9', '#d97706', '#ec4899'];
+      const nebulaTextures = nebulaPalette.map(hex => ({
+        hex,
+        mat: new THREE.SpriteMaterial({
+          map: createNebulaCloudTexture(hex),
+          color: hex,
+          transparent: true,
+          opacity: 0.30,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      }));
+
+      for (let nb = 0; nb < 220; nb++) {
+        const loc = placeInsideGalaxy(0.18, 0.92, nb * 61 + 9, 'main');
+        const pal = nebulaTextures[nb % nebulaTextures.length];
+        const nbSprite = new THREE.Sprite(pal.mat);
+        const nbSize = rand(85, 160);
+        nbSprite.position.copy(loc.worldPt);
+        nbSprite.scale.set(nbSize, nbSize * 0.72, 1);
+        galaxyAndExoticsGroup.add(nbSprite);
+
+        registerSelectableBody({
+          id: `nebula-${nb}`,
+          name: `Nebula NB-${100 + nb}`,
+          objectType: 'Nebula',
+          classification: 'Interstellar Nebula',
+          description: 'Expansive cloud of glowing gas and dust within the spiral galaxy.',
+          mesh: nbSprite,
+          visualRadius: nbSize * 0.45,
+          hasSurface: false,
+          radiusKm: 26 * LIGHT_YEAR_IN_KM,
+          massKg: 4.2e4 * SUN_MASS_KG,
+          massDisplay: '4.20 × 10⁴ M☉',
+          tempK: 8200,
+          ageDisplay: formatAge(rand(0.02, 0.6)),
+          composition: [
+            { name: 'Ionized Gas', pct: 90, color: pal.hex },
+            { name: 'Dust Grains', pct: 10, color: '#94a3b8' }
+          ],
+          fallbackPos: loc.worldPt.clone()
+        });
+      }
+
+      function populateGalaxyMember(opts) {
+        const {
+          idPrefix,
+          galName,
+          galType,
+          isCursed,
+          isDwarf,
+          centerPos,
+          galRadius,
+          starCount,
+          starSamples,
+          exoticSamples,
+          rotationEuler,
+          registerSelectables = true
+        } = opts;
+
+        const lgGroup = new THREE.Group();
+        lgGroup.position.copy(centerPos);
+        if (rotationEuler) {
+          lgGroup.rotation.set(rotationEuler.x, rotationEuler.y, rotationEuler.z);
+        }
+        localGalaxiesGroup.add(lgGroup);
+
+        const memberFadeItems = [];
+        galaxyFadeList.push({
+          group: lgGroup,
+          center: centerPos.clone(),
+          fadeStart: galRadius * 6.0,
+          fadeEnd: galRadius * 16.0,
+          items: memberFadeItems
+        });
+
+        const lgSeed = rand(0, Math.PI * 2);
+        const effStarCount = Math.min(starCount, isDwarf ? 8000 : 28000);
+        const lgPos = new Float32Array(effStarCount * 3);
+        const lgCol = new Float32Array(effStarCount * 3);
+        const baseC = new THREE.Color(
+          isDwarf
+            ? '#93c5fd'
+            : galType === 'Spiral'
+              ? '#60a5fa'
+              : galType === 'Elliptical'
+                ? '#eab308'
+                : '#a78bfa'
+        );
+
+        for (let s = 0; s < effStarCount; s++) {
+          const frac = Math.pow(Math.random(), isDwarf ? 0.85 : 0.75);
+          const pt = computeGalaxyPoint({
+            galaxyType: galType,
+            isCursed,
+            idx: s,
+            frac,
+            radius: galRadius,
+            spiralArms: isDwarf ? 3 : 5,
+            armProfile: 'main',
+            armSpreadRad: isDwarf ? 0.34 : 0.25,
+            verticalSpreadFrac: isDwarf ? 0.11 : 0.065,
+            shapeSeed: lgSeed
+          });
+          lgPos[s * 3] = pt.x;
+          lgPos[s * 3 + 1] = pt.y;
+          lgPos[s * 3 + 2] = pt.z;
+
+          const c = baseC.clone().multiplyScalar((isDwarf ? 0.26 : 0.34) * (1 - frac * 0.35));
+          lgCol[s * 3] = c.r;
+          lgCol[s * 3 + 1] = c.g;
+          lgCol[s * 3 + 2] = c.b;
+        }
+
+        const lgGeo = new THREE.BufferGeometry();
+        lgGeo.setAttribute('position', new THREE.BufferAttribute(lgPos, 3));
+        lgGeo.setAttribute('color', new THREE.BufferAttribute(lgCol, 3));
+        const lgPoints = new THREE.Points(
+          lgGeo,
+          new THREE.PointsMaterial({
+            size: isDwarf ? 11.5 : 14.5,
+            map: sharedSoftPointTexture,
+            vertexColors: true,
+            transparent: true,
+            opacity: isDwarf ? 0.46 : 0.56,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        lgGroup.add(lgPoints);
+        memberFadeItems.push({ mat: lgPoints.material, baseOpacity: lgPoints.material.opacity });
+
+        const lgCoreSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: sharedGlowTexture,
+            color: galType === 'Elliptical' ? '#f59e0b' : '#93c5fd',
+            transparent: true,
+            opacity: isDwarf ? 0.16 : 0.24,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        lgCoreSprite.scale.set(galRadius * 0.52, galRadius * 0.26, 1);
+        lgGroup.add(lgCoreSprite);
+        memberFadeItems.push({ mat: lgCoreSprite.material, baseOpacity: lgCoreSprite.material.opacity });
+
+        const dustWisps = isDwarf ? 4 : 10;
+        for (let w = 0; w < dustWisps; w++) {
+          const wFrac = 0.18 + (w / Math.max(1, dustWisps)) * 0.72;
+          const wPt = computeGalaxyPoint({
+            galaxyType: galType,
+            isCursed,
+            idx: w * 17 + 3,
+            frac: wFrac,
+            radius: galRadius,
+            spiralArms: isDwarf ? 3 : 5,
+            armProfile: 'main',
+            armSpreadRad: 0.2,
+            verticalSpreadFrac: 0.04,
+            shapeSeed: lgSeed
+          });
+          const wSprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: sharedGlowTexture,
+              color: w % 2 === 0 ? '#3b82f6' : '#78350f',
+              transparent: true,
+              opacity: w % 2 === 0 ? 0.085 : 0.10,
+              blending: w % 2 === 0 ? THREE.AdditiveBlending : THREE.NormalBlending,
+              depthWrite: false
+            })
+          );
+          const wSize = galRadius * (w % 2 === 0 ? 0.28 : 0.22);
+          wSprite.position.copy(wPt);
+          wSprite.scale.set(wSize, wSize * 0.45, 1);
+          lgGroup.add(wSprite);
+          memberFadeItems.push({ mat: wSprite.material, baseOpacity: wSprite.material.opacity });
+        }
+
+        const bhRadius = isDwarf ? 7 : 13;
+        const lgBh = createRealisticBlackHoleMesh(bhRadius, isDwarf ? '#60a5fa' : '#f59e0b');
+        lgGroup.add(lgBh.group);
+
+        const totalDenseBodies = isDwarf ? 2400 : 18000;
+        const denseStarsCount = Math.floor(totalDenseBodies * 0.48);
+        const densePlanetsCount = Math.floor(totalDenseBodies * 0.20);
+        const denseMoonsCount = Math.floor(totalDenseBodies * 0.14);
+        const denseExoticsCount = Math.max(10, totalDenseBodies - denseStarsCount - densePlanetsCount - denseMoonsCount);
+
+        const starInst = new THREE.InstancedMesh(
+          sharedStarGeo,
+          new THREE.MeshBasicMaterial({ color: baseC }),
+          denseStarsCount
+        );
+        const planetInst = new THREE.InstancedMesh(
+          sharedPlanetGeo,
+          new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+          densePlanetsCount
+        );
+        const moonInst = new THREE.InstancedMesh(
+          sharedMoonGeo,
+          moonSharedMat,
+          denseMoonsCount
+        );
+        const exoticInst = new THREE.InstancedMesh(
+          sharedHoleGeo,
+          new THREE.MeshBasicMaterial({ color: '#f59e0b' }),
+          denseExoticsCount
+        );
+
+        const dummy = new THREE.Object3D();
+        for (let k = 0; k < denseStarsCount; k++) {
+          const loc = placeInsideGalaxy(0.08, 0.96, k * 7 + 1, 'main', centerPos, galRadius * 0.92, galType, isCursed, isDwarf ? 3 : 5, lgSeed);
+          dummy.position.copy(loc.localPt);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(rand(3.2, 6.8));
+          dummy.updateMatrix();
+          starInst.setMatrixAt(k, dummy.matrix);
+        }
+        for (let k = 0; k < densePlanetsCount; k++) {
+          const loc = placeInsideGalaxy(0.14, 0.94, k * 13 + 3, 'main', centerPos, galRadius * 0.9, galType, isCursed, isDwarf ? 3 : 5, lgSeed);
+          dummy.position.set(loc.localPt.x + rand(-18, 18), loc.localPt.y + rand(-6, 6), loc.localPt.z + rand(-18, 18));
+          dummy.scale.setScalar(rand(1.8, 3.6));
+          dummy.updateMatrix();
+          planetInst.setMatrixAt(k, dummy.matrix);
+        }
+        for (let k = 0; k < denseMoonsCount; k++) {
+          const loc = placeInsideGalaxy(0.14, 0.94, k * 19 + 5, 'main', centerPos, galRadius * 0.9, galType, isCursed, isDwarf ? 3 : 5, lgSeed);
+          dummy.position.set(loc.localPt.x + rand(-24, 24), loc.localPt.y + rand(-8, 8), loc.localPt.z + rand(-24, 24));
+          dummy.scale.setScalar(rand(0.9, 1.8));
+          dummy.updateMatrix();
+          moonInst.setMatrixAt(k, dummy.matrix);
+        }
+        for (let k = 0; k < denseExoticsCount; k++) {
+          const loc = placeInsideGalaxy(0.12, 0.95, k * 23 + 7, 'main', centerPos, galRadius * 0.92, galType, isCursed, isDwarf ? 3 : 5, lgSeed);
+          dummy.position.copy(loc.localPt);
+          dummy.scale.setScalar(rand(2.8, 6.2));
+          dummy.updateMatrix();
+          exoticInst.setMatrixAt(k, dummy.matrix);
+        }
+        lgGroup.add(starInst, planetInst, moonInst, exoticInst);
+
+        if (registerSelectables) {
+          registerSelectableBody({
+            id: idPrefix,
+            name: galName,
+            objectType: 'Galaxy',
+            classification: `${isCursed ? 'Cursed ' : ''}${isDwarf ? 'Dwarf ' : ''}${galType} Galaxy (${starCount.toLocaleString()} Stars • ${totalDenseBodies.toLocaleString()} Bodies)`,
+            description: isDwarf
+              ? 'Compact dwarf galaxy bound near a larger galaxy, with fewer celestial bodies than a major galaxy yet still a true self-gravitating galaxy.'
+              : `${galType} galaxy with ${starCount.toLocaleString()} stars, a central supermassive black hole, and over ${totalDenseBodies.toLocaleString()} stars, planets, moons, rogue planets, clusters, pulsars, and nebulas.`,
+            mesh: lgGroup,
+            visualRadius: galRadius * 0.5,
+            hasSurface: false,
+            radiusKm: (isDwarf ? 9500 : 38000) * LIGHT_YEAR_IN_KM,
+            massKg: (isDwarf ? 1.8e9 : 3.2e11) * SUN_MASS_KG,
+            massDisplay: isDwarf ? '1.80 × 10⁹ M☉' : '3.20 × 10¹¹ M☉',
+            tempK: isDwarf ? 4600 : 5300,
+            ageDisplay: isDwarf ? '10.2 Billion yrs' : '12.1 Billion yrs',
+            composition: [
+              { name: 'Stars & Stellar Remnants', pct: isDwarf ? 72 : 78, color: baseC.getStyle() },
+              { name: 'Gas, Dust & Dark Matter', pct: isDwarf ? 28 : 22, color: '#94a3b8' }
+            ],
+            fallbackPos: centerPos.clone()
+          });
+
+          registerSelectableBody({
+            id: `${idPrefix}-bh`,
+            name: `${galName} Core Black Hole`,
+            objectType: 'Black Hole',
+            classification: isDwarf ? 'Core Black Hole' : 'Supermassive Galactic Core',
+            description: `Central black hole inside ${galName} with relativistic accretion and gravitational lensing bulge.`,
+            mesh: lgBh.group,
+            visualRadius: bhRadius,
+            hasSurface: false,
+            radiusKm: SMBH_SIZE_KM * (isDwarf ? 0.35 : 0.85),
+            massKg: (isDwarf ? 9.5e4 : 2.4e6) * SUN_MASS_KG,
+            massDisplay: isDwarf ? '9.50 × 10⁴ M☉' : '2.40 × 10⁶ M☉',
+            tempK: 1150000,
+            ageDisplay: '11.8 Billion yrs',
+            composition: [
+              { name: 'Singularity & Horizon', pct: 86, color: '#0f172a' },
+              { name: 'Accretion & Lensed Light', pct: 14, color: '#f59e0b' }
+            ],
+            fallbackPos: centerPos.clone()
+          });
+
+          for (let ls = 0; ls < starSamples; ls++) {
+            const sClass = pickStarClass(false);
+            const loc = placeInsideGalaxy(0.12, 0.94, ls * 11, 'main', centerPos, galRadius * 0.9, galType, isCursed, isDwarf ? 3 : 5, lgSeed);
+            const sMesh = new THREE.Mesh(sharedStarGeo, new THREE.MeshBasicMaterial({ color: sClass.color }));
+            sMesh.scale.setScalar(rand(4.2, 8.2));
+            sMesh.position.copy(loc.localPt);
+            lgGroup.add(sMesh);
+
+            const sName = `${galName} Star ${ls + 1}`;
+            registerSelectableBody({
+              id: `${idPrefix}-star-${ls}`,
+              name: sName,
+              objectType: 'Star',
+              classification: `${sClass.code} • ${sClass.name}`,
+              description: `Star located inside ${galName}.`,
+              mesh: sMesh,
+              visualRadius: 6,
+              hasSurface: false,
+              radiusKm: sClass.radiusSolar * SUN_RADIUS_KM,
+              massKg: sClass.massSolar * SUN_MASS_KG,
+              massDisplay: `${formatScientific(sClass.massSolar, 2)} M☉`,
+              tempK: sClass.tempK,
+              ageDisplay: formatAge(sClass.ageGyr),
+              composition: sClass.composition,
+              fallbackPos: loc.worldPt.clone()
+            });
+
+            if (!isDwarf && ls % 4 === 0) {
+              const lpMesh = new THREE.Mesh(sharedPlanetGeo, planetSharedMats[ls % planetSharedMats.length]);
+              lpMesh.scale.setScalar(rand(2.2, 3.8));
+              lpMesh.position.set(loc.localPt.x + 12, loc.localPt.y, loc.localPt.z);
+              lgGroup.add(lpMesh);
+
+              const lpName = `${sName} I`;
+              const lpAtmoCfg = { label: 'Thick Volatile Haze', thickness: 0.28, color: '#38bdf8', glowColor: '#93c5fd' };
+              const lpAtmoVis = createPlanetaryAtmosphere(3.2, lpAtmoCfg);
+              if (lpAtmoVis) {
+                lpMesh.add(lpAtmoVis.group);
+              }
+              registerSelectableBody({
+                id: `${idPrefix}-planet-${ls}`,
+                name: lpName,
+                objectType: 'Planet',
+                classification: 'Exoplanet',
+                description: `Planet in ${galName}.`,
+                mesh: lpMesh,
+                visualRadius: 3.2,
+                hasSurface: true,
+                atmosphereInfo: lpAtmoCfg,
+                atmosphereVisual: lpAtmoVis,
+                radiusKm: rand(0.9, 6.5) * EARTH_RADIUS_KM,
+                massKg: rand(0.7, 110) * EARTH_MASS_KG,
+                massDisplay: `${formatScientific(rand(0.7, 110), 2)} M⊕`,
+                tempK: rand(110, 800),
+                ageDisplay: formatAge(sClass.ageGyr),
+                composition: [
+                  { name: 'Mantle & Crust', pct: 75, color: '#38bdf8' },
+                  { name: 'Core', pct: 25, color: '#64748b' }
+                ],
+                fallbackPos: loc.worldPt.clone()
+              });
+
+              const lmMesh = new THREE.Mesh(sharedMoonGeo, moonSharedMat);
+              lmMesh.scale.setScalar(1.3);
+              lmMesh.position.set(lpMesh.position.x + 5, lpMesh.position.y, lpMesh.position.z);
+              lgGroup.add(lmMesh);
+
+              registerSelectableBody({
+                id: `${idPrefix}-moon-${ls}`,
+                name: `${lpName} Moon 1`,
+                objectType: 'Moon',
+                classification: 'Natural Satellite',
+                description: `Moon orbiting ${lpName} inside ${galName}.`,
+                mesh: lmMesh,
+                visualRadius: 1.5,
+                hasSurface: true,
+                radiusKm: rand(600, 1900),
+                massKg: rand(1e20, 6e22),
+                massDisplay: `${formatScientific(rand(1e20, 6e22), 2)} kg`,
+                tempK: rand(70, 500),
+                ageDisplay: formatAge(sClass.ageGyr),
+                composition: [
+                  { name: 'Silicates', pct: 80, color: '#94a3b8' },
+                  { name: 'Ice & Metals', pct: 20, color: '#475569' }
+                ],
+                fallbackPos: loc.worldPt.clone()
+              });
+            }
+          }
+
+          for (let lx = 0; lx < exoticSamples; lx++) {
+            const loc = placeInsideGalaxy(0.16, 0.92, lx * 17, 'main', centerPos, galRadius * 0.9, galType, isCursed, isDwarf ? 3 : 5, lgSeed);
+            const mode = lx % 5;
+            if (mode === 0) {
+              const m = new THREE.Mesh(sharedHoleGeo, holeSharedMat);
+              m.scale.setScalar(rand(5, 8));
+              m.position.copy(loc.localPt);
+              lgGroup.add(m);
+              registerSelectableBody({
+                id: `${idPrefix}-bh-${lx}`,
+                name: `${galName} Black Hole ${lx + 1}`,
+                objectType: 'Black Hole',
+                classification: 'Stellar Black Hole',
+                description: `Black hole inside ${galName}.`,
+                mesh: m,
+                visualRadius: 6.5,
+                hasSurface: false,
+                radiusKm: 30,
+                massKg: 15 * SUN_MASS_KG,
+                massDisplay: '15.0 M☉',
+                tempK: 850000,
+                ageDisplay: '8.5 Billion yrs',
+                composition: [{ name: 'Singularity', pct: 90, color: '#0f172a' }, { name: 'Disk', pct: 10, color: '#f59e0b' }],
+                fallbackPos: loc.worldPt.clone()
+              });
+            } else if (mode === 1) {
+              const m = new THREE.Mesh(sharedStarGeo, pulsarSharedMat);
+              m.scale.setScalar(rand(3.8, 6.2));
+              m.position.copy(loc.localPt);
+              lgGroup.add(m);
+              registerSelectableBody({
+                id: `${idPrefix}-pulsar-${lx}`,
+                name: `${galName} Pulsar ${lx + 1}`,
+                objectType: 'Pulsar',
+                classification: 'Neutron Pulsar',
+                description: `Pulsar inside ${galName}.`,
+                mesh: m,
+                visualRadius: 5,
+                hasSurface: false,
+                radiusKm: 12,
+                massKg: 1.5 * SUN_MASS_KG,
+                massDisplay: '1.50 M☉',
+                tempK: 600000,
+                ageDisplay: '1.2 Billion yrs',
+                composition: [{ name: 'Neutrons', pct: 95, color: '#38bdf8' }, { name: 'Crust', pct: 5, color: '#bae6fd' }],
+                fallbackPos: loc.worldPt.clone()
+              });
+            } else if (mode === 2) {
+              const m = new THREE.Mesh(sharedPlanetGeo, rogueSharedMat);
+              m.scale.setScalar(rand(3.5, 6.0));
+              m.position.copy(loc.localPt);
+              lgGroup.add(m);
+              const rgAtmoCfg = { label: 'Thin Cryo-Mist', thickness: 0.08, color: '#64748b', glowColor: '#cbd5e1' };
+              const rgAtmoVis = createPlanetaryAtmosphere(4.5, rgAtmoCfg);
+              if (rgAtmoVis) {
+                m.add(rgAtmoVis.group);
+              }
+              registerSelectableBody({
+                id: `${idPrefix}-rogue-${lx}`,
+                name: `${galName} Rogue ${lx + 1}`,
+                objectType: 'Rogue Planet',
+                classification: 'Rogue Planet',
+                description: `Free-floating rogue planet in ${galName}.`,
+                mesh: m,
+                visualRadius: 4.5,
+                hasSurface: true,
+                atmosphereInfo: rgAtmoCfg,
+                atmosphereVisual: rgAtmoVis,
+                radiusKm: 2.5 * EARTH_RADIUS_KM,
+                massKg: 8 * EARTH_MASS_KG,
+                massDisplay: '8.00 M⊕',
+                tempK: 55,
+                ageDisplay: '7.4 Billion yrs',
+                composition: [{ name: 'Rock & Ice', pct: 80, color: '#64748b' }, { name: 'Core', pct: 20, color: '#334155' }],
+                fallbackPos: loc.worldPt.clone()
+              });
+            } else if (mode === 3) {
+              const m = new THREE.Mesh(sharedStarGeo, clusterMat);
+              m.scale.setScalar(rand(9, 16));
+              m.position.copy(loc.localPt);
+              lgGroup.add(m);
+              registerSelectableBody({
+                id: `${idPrefix}-cluster-${lx}`,
+                name: `${galName} Cluster ${lx + 1}`,
+                objectType: 'Star Cluster',
+                classification: 'Star Cluster',
+                description: `Star cluster inside ${galName}.`,
+                mesh: m,
+                visualRadius: 12,
+                hasSurface: false,
+                radiusKm: 35 * LIGHT_YEAR_IN_KM,
+                massKg: 9e4 * SUN_MASS_KG,
+                massDisplay: '9.00 × 10⁴ M☉',
+                tempK: 5900,
+                ageDisplay: '6.2 Billion yrs',
+                composition: [{ name: 'Stars', pct: 85, color: '#93c5fd' }, { name: 'Gas', pct: 15, color: '#fbbf24' }],
+                fallbackPos: loc.worldPt.clone()
+              });
+            } else {
+              const pal = nebulaTextures[lx % nebulaTextures.length];
+              const sp = new THREE.Sprite(pal.mat);
+              const sz = rand(65, 120);
+              sp.position.copy(loc.localPt);
+              sp.scale.set(sz, sz * 0.7, 1);
+              lgGroup.add(sp);
+              registerSelectableBody({
+                id: `${idPrefix}-nebula-${lx}`,
+                name: `${galName} Nebula ${lx + 1}`,
+                objectType: 'Nebula',
+                classification: 'Nebula',
+                description: `Nebula inside ${galName}.`,
+                mesh: sp,
+                visualRadius: sz * 0.4,
+                hasSurface: false,
+                radiusKm: 20 * LIGHT_YEAR_IN_KM,
+                massKg: 3e4 * SUN_MASS_KG,
+                massDisplay: '3.00 × 10⁴ M☉',
+                tempK: 7800,
+                ageDisplay: '0.3 Billion yrs',
+                composition: [{ name: 'Gas', pct: 90, color: pal.hex }, { name: 'Dust', pct: 10, color: '#94a3b8' }],
+                fallbackPos: loc.worldPt.clone()
+              });
+            }
+          }
+        }
+      }
+
+      const localGalCount = 12;
+      for (let lg = 0; lg < localGalCount; lg++) {
+        const lgMorph = pickGalaxyMorphology(false);
+        const lgAngle = (lg / localGalCount) * Math.PI * 2 + 0.35;
+        const lgDist = GALAXY_SCENE_RADIUS * (2.65 + (lg % 3) * 0.65) * GALAXY_SEPARATION_MULT;
+        const lgCenter = new THREE.Vector3(
+          smbhWorldPos.x + Math.cos(lgAngle) * lgDist,
+          smbhWorldPos.y + rand(-3400, 3400) * GALAXY_SEPARATION_MULT,
+          smbhWorldPos.z + Math.sin(lgAngle) * lgDist
+        );
+        const lgRadius = GALAXY_SCENE_RADIUS * rand(0.28, 0.56);
+        const lgStars = Math.floor(rand(48000, 85000));
+        const lgRot = {
+          x: rand(-0.65, 0.65),
+          y: rand(0, Math.PI * 2),
+          z: rand(-0.65, 0.65)
+        };
+        const lgName = formatShortGalaxyName(lg);
+
+        populateGalaxyMember({
+          idPrefix: `local-galaxy-${lg}`,
+          galName: lgName,
+          galType: lgMorph.galaxyType,
+          isCursed: lgMorph.isCursed,
+          isDwarf: false,
+          centerPos: lgCenter,
+          galRadius: lgRadius,
+          starCount: lgStars,
+          starSamples: 95,
+          exoticSamples: 32,
+          rotationEuler: lgRot
+        });
+
+        const dwarfAngle = lgAngle + rand(-0.5, 0.5);
+        const dwarfDist = lgRadius * rand(1.65, 2.25) * Math.sqrt(GALAXY_SEPARATION_MULT);
+        const dwarfCenter = new THREE.Vector3(
+          lgCenter.x + Math.cos(dwarfAngle) * dwarfDist,
+          lgCenter.y + rand(-420, 420),
+          lgCenter.z + Math.sin(dwarfAngle) * dwarfDist
+        );
+        const dwarfRadius = lgRadius * rand(0.22, 0.34);
+        const dwarfStars = Math.floor(rand(7500, 16500));
+        populateGalaxyMember({
+          idPrefix: `dwarf-galaxy-${lg}`,
+          galName: `Dwarf ${formatShortGalaxyName(localGalCount + lg)}`,
+          galType: lg % 2 === 0 ? 'Irregular' : 'Elliptical',
+          isCursed: false,
+          isDwarf: true,
+          centerPos: dwarfCenter,
+          galRadius: dwarfRadius,
+          starCount: dwarfStars,
+          starSamples: 22,
+          exoticSamples: 7,
+          rotationEuler: { x: rand(-0.5, 0.5), y: rand(0, Math.PI * 2), z: rand(-0.5, 0.5) }
+        });
+      }
+
+      const clusterOrigin = new THREE.Vector3(
+        smbhWorldPos.x + GALAXY_SCENE_RADIUS * 4.4 * GALAXY_SEPARATION_MULT,
+        smbhWorldPos.y + 1800 * GALAXY_SEPARATION_MULT,
+        smbhWorldPos.z - GALAXY_SCENE_RADIUS * 3.8 * GALAXY_SEPARATION_MULT
+      );
+      galaxyClusterRegions.push({
+        name: 'Aurelia Prime Supercluster',
+        center: clusterOrigin.clone(),
+        spreadRadius: GALAXY_SCENE_RADIUS * 2.2 * GALAXY_SEPARATION_MULT
+      });
+      const clusterMemberCount = 8;
+      for (let cm = 0; cm < clusterMemberCount; cm++) {
+        const cmMorph = pickGalaxyMorphology(false);
+        const cmAngle = (cm / clusterMemberCount) * Math.PI * 2 + 0.22;
+        const cmRingDist = GALAXY_SCENE_RADIUS * (1.25 + (cm % 2) * 0.78) * GALAXY_SEPARATION_MULT;
+        const cmCenter = new THREE.Vector3(
+          clusterOrigin.x + Math.cos(cmAngle) * cmRingDist,
+          clusterOrigin.y + ((cm % 3) - 1) * GALAXY_SCENE_RADIUS * 0.42 * GALAXY_SEPARATION_MULT,
+          clusterOrigin.z + Math.sin(cmAngle) * cmRingDist
+        );
+        const cmRadius = GALAXY_SCENE_RADIUS * rand(0.30, 0.54);
+        const cmStars = Math.floor(rand(48000, 85000));
+        const cmName = formatShortGalaxyName(localGalCount * 2 + cm);
+
+        populateGalaxyMember({
+          idPrefix: `cluster-gal-${cm}`,
+          galName: cmName,
+          galType: cmMorph.galaxyType,
+          isCursed: cmMorph.isCursed,
+          isDwarf: false,
+          centerPos: cmCenter,
+          galRadius: cmRadius,
+          starCount: cmStars,
+          starSamples: 105,
+          exoticSamples: 35,
+          rotationEuler: { x: rand(-0.7, 0.7), y: rand(0, Math.PI * 2), z: rand(-0.7, 0.7) }
+        });
+      }
+
+      // Specific rare outward galaxy cluster zones (uncommon pockets across the universe)
+      const rareClusterAngles = [1.15, 3.85];
+      for (let rc = 0; rc < rareClusterAngles.length; rc++) {
+        const ang = rareClusterAngles[rc];
+        const distOut = UNIVERSE_SCENE_RADIUS * (0.48 + rc * 0.22);
+        const rcOrigin = new THREE.Vector3(
+          smbhWorldPos.x + Math.cos(ang) * distOut,
+          smbhWorldPos.y + (rc === 0 ? 1 : -1) * GALAXY_SCENE_RADIUS * 3.5 * GALAXY_SEPARATION_MULT,
+          smbhWorldPos.z + Math.sin(ang) * distOut
+        );
+        const rcSpread = GALAXY_SCENE_RADIUS * 2.5 * GALAXY_SEPARATION_MULT;
+        galaxyClusterRegions.push({
+          name: `Rare Deep Cluster #${rc + 2}`,
+          center: rcOrigin.clone(),
+          spreadRadius: rcSpread
+        });
+
+        const rcMembers = 6;
+        for (let m = 0; m < rcMembers; m++) {
+          const mMorph = pickGalaxyMorphology(false);
+          const mAng = (m / rcMembers) * Math.PI * 2 + rc * 0.6;
+          const mRad = rcSpread * (0.35 + (m % 2) * 0.52);
+          const mCenter = new THREE.Vector3(
+            rcOrigin.x + Math.cos(mAng) * mRad,
+            rcOrigin.y + ((m % 3) - 1) * GALAXY_SCENE_RADIUS * 0.45 * GALAXY_SEPARATION_MULT,
+            rcOrigin.z + Math.sin(mAng) * mRad
+          );
+          populateGalaxyMember({
+            idPrefix: `rare-cluster-${rc}-gal-${m}`,
+            galName: `Deep Cluster ${rc + 2} ${mMorph.galaxyType} #${m + 1}`,
+            galType: mMorph.galaxyType,
+            isCursed: mMorph.isCursed,
+            isDwarf: false,
+            centerPos: mCenter,
+            galRadius: GALAXY_SCENE_RADIUS * rand(0.32, 0.55),
+            starCount: Math.floor(rand(48000, 82000)),
+            starSamples: 32,
+            exoticSamples: 12,
+            rotationEuler: { x: rand(-0.65, 0.65), y: rand(0, Math.PI * 2), z: rand(-0.65, 0.65) },
+            registerSelectables: m < 3
+          });
+        }
+      }
+
+      // Over 3,000 galaxies forming a true 3D spherical 318B ly universe with searchable catalog entries
+      const universeGalaxyCount = 3200;
+      const uStarPositions = new Float32Array(universeGalaxyCount * 3);
+      const uStarColors = new Float32Array(universeGalaxyCount * 3);
+      const universeCenters = [];
+      const minUniverseGap = GALAXY_SCENE_RADIUS * 3.8;
+      const minGapSq = minUniverseGap * minUniverseGap;
+
+      for (let ug = 0; ug < universeGalaxyCount; ug++) {
+        let candidate = new THREE.Vector3();
+        let accepted = false;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const u = Math.random() * 2 - 1;
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(u);
+          const sinPhi = Math.sin(phi);
+          const dirX = sinPhi * Math.cos(theta);
+          const dirY = u;
+          const dirZ = sinPhi * Math.sin(theta);
+
+          const rad = Math.cbrt(Math.random()) * UNIVERSE_SCENE_RADIUS * 0.94;
+
+          candidate.set(
+            smbhWorldPos.x + dirX * rad,
+            smbhWorldPos.y + dirY * rad,
+            smbhWorldPos.z + dirZ * rad
+          );
+
+          let insideRareCluster = false;
+          for (const reg of galaxyClusterRegions) {
+            if (candidate.distanceTo(reg.center) < reg.spreadRadius * 1.35) {
+              insideRareCluster = true;
+              break;
+            }
+          }
+          if (insideRareCluster) continue;
+
+          let tooClose = false;
+          for (let prev = Math.max(0, ug - 60); prev < ug; prev++) {
+            if (candidate.distanceToSquared(universeCenters[prev]) < minGapSq) {
+              tooClose = true;
+              break;
+            }
+          }
+          if (!tooClose) {
+            accepted = true;
+            break;
+          }
+        }
+        if (!accepted) {
+          const goldenAngle = ug * 2.39996323;
+          const frac = (ug + 0.5) / universeGalaxyCount;
+          const yNorm = 1 - 2 * frac;
+          const rHoriz = Math.sqrt(Math.max(0, 1 - yNorm * yNorm));
+          const rad = Math.cbrt(frac) * UNIVERSE_SCENE_RADIUS * 0.92;
+          candidate.set(
+            smbhWorldPos.x + Math.cos(goldenAngle) * rHoriz * rad,
+            smbhWorldPos.y + yNorm * rad,
+            smbhWorldPos.z + Math.sin(goldenAngle) * rHoriz * rad
+          );
+        }
+
+        universeCenters.push(candidate);
+        uStarPositions[ug * 3] = candidate.x;
+        uStarPositions[ug * 3 + 1] = candidate.y;
+        uStarPositions[ug * 3 + 2] = candidate.z;
+
+        const c = ug % 3 === 0 ? new THREE.Color('#60a5fa') : ug % 3 === 1 ? new THREE.Color('#eab308') : new THREE.Color('#a78bfa');
+        c.multiplyScalar(0.55);
+        uStarColors[ug * 3] = c.r;
+        uStarColors[ug * 3 + 1] = c.g;
+        uStarColors[ug * 3 + 2] = c.b;
+
+        const ugMorph = pickGalaxyMorphology(false);
+        const ugName = formatShortGalaxyName(localGalCount * 2 + clusterMemberCount + ug);
+
+        if (ug < 36) {
+          populateGalaxyMember({
+            idPrefix: `cosmic-gal-${ug}`,
+            galName: ugName,
+            galType: ugMorph.galaxyType,
+            isCursed: ugMorph.isCursed,
+            isDwarf: false,
+            centerPos: candidate,
+            galRadius: GALAXY_SCENE_RADIUS * rand(0.32, 0.55),
+            starCount: Math.floor(rand(48000, 82000)),
+            starSamples: 18,
+            exoticSamples: 8,
+            rotationEuler: { x: rand(-0.7, 0.7), y: rand(0, Math.PI * 2), z: rand(-0.7, 0.7) },
+            registerSelectables: true
+          });
+        } else {
+          const proxyAnchor = new THREE.Object3D();
+          proxyAnchor.position.copy(candidate);
+          universeStructureGroup.add(proxyAnchor);
+          const estBodies = Math.floor(rand(12000, 24000));
+          registerSelectableBody({
+            id: `univ-gal-${ug}`,
+            name: ugName,
+            objectType: 'Galaxy',
+            classification: `${ugMorph.isCursed ? 'Cursed ' : ''}${ugMorph.galaxyType} Galaxy (~${estBodies.toLocaleString()} Bodies)`,
+            description: `Spherical-structure ${ugMorph.galaxyType.toLowerCase()} galaxy in the 318B ly universe, populated with stars, exoplanets, moons, black holes, pulsars, and nebulas.`,
+            mesh: proxyAnchor,
+            visualRadius: GALAXY_SCENE_RADIUS * 0.45,
+            hasSurface: false,
+            radiusKm: 36000 * LIGHT_YEAR_IN_KM,
+            massKg: 2.9e11 * SUN_MASS_KG,
+            massDisplay: '2.90 × 10¹¹ M☉',
+            tempK: 5200,
+            ageDisplay: '12.0 Billion yrs',
+            composition: [
+              { name: 'Stars & Stellar Systems', pct: 77, color: '#60a5fa' },
+              { name: 'Gas, Dust & Dark Matter', pct: 23, color: '#94a3b8' }
+            ],
+            fallbackPos: candidate.clone()
+          });
+        }
+      }
+
+      const uCloudGeo = new THREE.BufferGeometry();
+      uCloudGeo.setAttribute('position', new THREE.BufferAttribute(uStarPositions, 3));
+      uCloudGeo.setAttribute('color', new THREE.BufferAttribute(uStarColors, 3));
+      const uCloudPoints = new THREE.Points(
+        uCloudGeo,
+        new THREE.PointsMaterial({
+          size: 42000,
+          map: sharedSoftPointTexture,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.34,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      universeStructureGroup.add(uCloudPoints);
+
+      // Squiggly cosmic web filaments near the outer edge of the spherical 318B ly universe
+      const webLineCoords = [];
+      const squiggleSegments = 8;
+      for (let i = 0; i < universeCenters.length; i += 2) {
+        const a = universeCenters[i];
+        const distA = a.distanceTo(smbhWorldPos);
+        if (distA < UNIVERSE_SCENE_RADIUS * 0.62) continue;
+        let linked = 0;
+        for (let j = i + 2; j < universeCenters.length && linked < 2; j += 2) {
+          const b = universeCenters[j];
+          const d = a.distanceTo(b);
+          if (d > 400000 && d < UNIVERSE_SCENE_RADIUS * 0.36) {
+            const spanDir = new THREE.Vector3().subVectors(b, a);
+            const perp1 = new THREE.Vector3(-spanDir.z, spanDir.y * 0.5, spanDir.x);
+            if (perp1.lengthSq() < 0.001) perp1.set(0, d, 0);
+            perp1.normalize();
+            const perp2 = new THREE.Vector3().crossVectors(spanDir, perp1).normalize();
+            const waveAmp = d * 0.085;
+            const phase = i * 0.73 + j * 0.31;
+
+            let prevPt = a.clone();
+            for (let s = 1; s <= squiggleSegments; s++) {
+              const t = s / squiggleSegments;
+              const env = Math.sin(t * Math.PI);
+              const w1 = Math.sin(t * Math.PI * 3.0 + phase) * waveAmp * env;
+              const w2 = Math.cos(t * Math.PI * 2.0 - phase * 0.7) * waveAmp * 0.65 * env;
+              const nextPt = new THREE.Vector3()
+                .lerpVectors(a, b, t)
+                .addScaledVector(perp1, w1)
+                .addScaledVector(perp2, w2);
+              webLineCoords.push(prevPt.x, prevPt.y, prevPt.z, nextPt.x, nextPt.y, nextPt.z);
+              prevPt = nextPt;
+            }
+            linked++;
+          }
+        }
+      }
+
+      if (webLineCoords.length > 0) {
+        const webGeo = new THREE.BufferGeometry();
+        webGeo.setAttribute('position', new THREE.Float32BufferAttribute(webLineCoords, 3));
+        const webMat = new THREE.LineBasicMaterial({
+          color: '#38bdf8',
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const webLines = new THREE.LineSegments(webGeo, webMat);
+        webLines.visible = false;
+        universeStructureGroup.add(webLines);
+        universeStructureGroup.userData.cosmicWebLines = webLines;
+      }
+    }
+
+    // =========================================================================
+    // 9. INPUT LISTENERS (DRAG, ZOOM, KEYBOARD, UI CONTROLS & RAYCASTING)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      isDragging = true;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      prevPointerPos = { x: e.clientX, y: e.clientY };
+      hardStopAllCameraMotion();
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - prevPointerPos.x;
+      const dy = e.clientY - prevPointerPos.y;
+      prevPointerPos = { x: e.clientX, y: e.clientY };
+
+      if (surfaceLandingState && surfaceLandingState.body) {
+        const surfCenter = getBodyWorldPosition(surfaceLandingState.body);
+        const rDir = new THREE.Vector3().subVectors(camera.position, surfCenter).normalize();
+        const right = new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(lookTarget, camera.position).normalize(), rDir).normalize();
+        lookTarget.addScaledVector(right, -dx * 0.015 * Math.max(1, surfaceLandingState.body.visualRadius || 4));
+        lookTarget.addScaledVector(rDir, -dy * 0.015 * Math.max(1, surfaceLandingState.body.visualRadius || 4));
+        camera.up.copy(rDir);
+        camera.lookAt(lookTarget);
+        return;
+      }
+
+      orbitAngles.yaw -= dx * 0.0055;
+      orbitAngles.pitch = Math.max(
+        -Math.PI * 0.48,
+        Math.min(Math.PI * 0.48, orbitAngles.pitch + dy * 0.0055)
+      );
+      applyOrbitAnglesToCamera();
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moveDist < 6) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        const meshes = selectableBodies.map(b => b.mesh).filter(Boolean);
+        const hits = raycaster.intersectObjects(meshes, true);
+        if (hits.length > 0) {
+          let obj = hits[0].object;
+          while (obj && !obj.userData.bodyData) {
+            obj = obj.parent;
+          }
+          if (obj && obj.userData.bodyData) {
+            camera.up.set(0, 1, 0);
+            selectBody(obj.userData.bodyData, { fly: true, enableFollow: true });
+            refreshSearchAndChips();
+          }
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      hardStopAllCameraMotion();
+      surfaceLandingState = null;
+      camera.up.set(0, 1, 0);
+      const factor = e.deltaY > 0 ? 1.15 : 0.87;
+      orbitAngles.distance = Math.max(2.0, Math.min(850000000, orbitAngles.distance * factor));
+      applyOrbitAnglesToCamera();
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      keysPressed.add(code);
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+        cameraFlight = null;
+        followEnabled = false;
+        previousFollowedPos = null;
+        updateFollowButtonUI();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysPressed.delete(e.code);
+    });
+
+    closeHudBtn.addEventListener('click', () => {
+      infoHudEl.classList.add('hidden');
+      openHudBtn.classList.remove('hidden');
+    });
+
+    openHudBtn.addEventListener('click', () => {
+      infoHudEl.classList.remove('hidden');
+      openHudBtn.classList.add('hidden');
+    });
+
+    followToggleBtn.addEventListener('click', () => {
+      followEnabled = !followEnabled;
+      if (followEnabled && selectedBody) {
+        freeRoamEnabled = false;
+        previousFollowedPos = getBodyWorldPosition(selectedBody);
+        updateFreeRoamButtonUI();
+      } else {
+        previousFollowedPos = null;
+      }
+      updateFollowButtonUI();
+    });
+
+    refocusBtn.addEventListener('click', () => {
+      if (!selectedBody) return;
+      surfaceLandingState = null;
+      camera.up.set(0, 1, 0);
+      const pos = getBodyWorldPosition(selectedBody);
+      followEnabled = true;
+      freeRoamEnabled = false;
+      previousFollowedPos = pos.clone();
+      updateFollowButtonUI();
+      updateFreeRoamButtonUI();
+      const dist = Math.max((selectedBody.visualRadius || 4) * 4.2, 18);
+      startCameraFlight(pos, dist, 0.85);
+    });
+
+    landSurfaceBtn.addEventListener('click', () => {
+      if (!selectedBody) return;
+      enterSurfaceLanding(selectedBody);
+    });
+
+    freeroamToggleBtn.addEventListener('click', () => {
+      freeRoamEnabled = !freeRoamEnabled;
+      if (freeRoamEnabled) {
+        surfaceLandingState = null;
+        camera.up.set(0, 1, 0);
+        followEnabled = false;
+        previousFollowedPos = null;
+        updateFollowButtonUI();
+        showToast('Free Roam enabled — use WASD / Arrow keys (Shift faster, Ctrl slower)');
+      }
+      updateFreeRoamButtonUI();
+    });
+
+    timeSpeedSlider.addEventListener('input', () => {
+      const val = parseFloat(timeSpeedSlider.value) || 0;
+      timeSpeedLabel.textContent = `${val.toFixed(1)}x`;
+    });
+
+    searchInputEl.addEventListener('input', refreshSearchAndChips);
+    categoryFilterEl.addEventListener('change', refreshSearchAndChips);
+    clearFilterBtn.addEventListener('click', () => {
+      searchInputEl.value = '';
+      categoryFilterEl.value = 'ALL';
+      refreshSearchAndChips();
+    });
+
+    newSystemBtn.addEventListener('click', () => {
+      surfaceLandingState = null;
+      camera.up.set(0, 1, 0);
+      const info = generateStarSystem();
+      buildSpiralGalaxyAndExotics(info);
+      selectBody(info.primaryStarBody, {
+        fly: false,
+        enableFollow: true,
+        viewDistance: info.starClass.isQuasiStar ? 340 : 190
+      });
+      lookTarget.copy(systemCenterWorldPos);
+      orbitAngles.yaw = 0.42;
+      orbitAngles.pitch = 0.30;
+      orbitAngles.distance = info.starClass.isQuasiStar ? 340 : 190;
+      applyOrbitAnglesToCamera();
+      refreshSearchAndChips();
+      showToast(`Generated ${info.sysName} in Space of the Overnight`);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 10. ANIMATION LOOP & INITIALIZATION
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const timeScale = parseFloat(timeSpeedSlider.value) || 0;
+      const simDt = rawDt * timeScale;
+
+      for (const item of orbitingObjects) {
+        if (item.pivot) item.pivot.rotation.y += item.speed * simDt;
+        if (item.spinMesh) item.spinMesh.rotation.y += item.spinSpeed * simDt;
+      }
+
+      updateAtmospheresDayNight();
+
+      for (const gObj of galacticOrbiters) {
+        gObj.angle += gObj.speed * simDt;
+        const nx = smbhWorldPos.x + Math.cos(gObj.angle) * gObj.orbitRadius;
+        const nz = smbhWorldPos.z + Math.sin(gObj.angle) * gObj.orbitRadius;
+        const ny = smbhWorldPos.y + gObj.yOffset;
+        gObj.obj.position.set(nx, ny, nz);
+      }
+
+      const camDistFromOrigin = camera.position.distanceTo(systemCenterWorldPos);
+      const orbitFade = Math.max(0, Math.min(1, 1 - (camDistFromOrigin - 1600) / 3800));
+      for (const entry of orbitLines) {
+        entry.line.material.opacity = entry.baseOpacity * orbitFade;
+        entry.line.visible = orbitFade > 0.01;
+      }
+
+      for (let i = 0; i < galaxyFadeList.length; i++) {
+        const fEntry = galaxyFadeList[i];
+        const distToCam = camera.position.distanceTo(fEntry.center);
+        const startDist = fEntry.fadeStart;
+        const endDist = Math.max(startDist + 1, fEntry.fadeEnd);
+        const alpha = Math.max(0, Math.min(1, 1 - (distToCam - startDist) / (endDist - startDist)));
+        fEntry.group.visible = alpha > 0.01;
+        if (fEntry.group.visible) {
+          for (let j = 0; j < fEntry.items.length; j++) {
+            const it = fEntry.items[j];
+            it.mat.opacity = it.baseOpacity * alpha;
+          }
+        }
+      }
+
+      if (cameraFlight) {
+        cameraFlight.elapsed += rawDt;
+        const t = Math.min(1, cameraFlight.elapsed / cameraFlight.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        lookTarget.lerpVectors(cameraFlight.startLook, cameraFlight.endLook, ease);
+        camera.position.lerpVectors(cameraFlight.startCam, cameraFlight.endCam, ease);
+        camera.lookAt(lookTarget);
+        syncOrbitAnglesFromCameraAndTarget();
+        if (t >= 1) {
+          cameraFlight = null;
+        }
+      } else if (surfaceLandingState && surfaceLandingState.body && !isDragging) {
+        const surfCenter = getBodyWorldPosition(surfaceLandingState.body);
+        const rDir = new THREE.Vector3().subVectors(camera.position, surfCenter);
+        if (rDir.lengthSq() > 0.0001) {
+          rDir.normalize();
+          camera.position.copy(surfCenter).addScaledVector(rDir, surfaceLandingState.altitude);
+          camera.up.copy(rDir);
+          camera.lookAt(lookTarget);
+        }
+        previousFollowedPos = surfCenter.clone();
+      } else if (followEnabled && selectedBody && !isDragging) {
+        const currentPos = getBodyWorldPosition(selectedBody);
+        if (previousFollowedPos) {
+          const delta = new THREE.Vector3().subVectors(currentPos, previousFollowedPos);
+          lookTarget.add(delta);
+          camera.position.add(delta);
+          camera.lookAt(lookTarget);
+          syncOrbitAnglesFromCameraAndTarget();
+        }
+        previousFollowedPos = currentPos.clone();
+      }
+
+      const shiftHeld = keysPressed.has('ShiftLeft') || keysPressed.has('ShiftRight');
+      const ctrlHeld = keysPressed.has('ControlLeft') || keysPressed.has('ControlRight');
+      if (shiftHeld && !ctrlHeld) {
+        freeRoamSpeedMultiplier = Math.min(280.0, freeRoamSpeedMultiplier * Math.pow(2.4, rawDt));
+      } else if (ctrlHeld && !shiftHeld) {
+        freeRoamSpeedMultiplier = Math.max(0.08, freeRoamSpeedMultiplier * Math.pow(0.42, rawDt));
+      } else if (!shiftHeld && !ctrlHeld && keysPressed.size === 0) {
+        freeRoamSpeedMultiplier += (1.0 - freeRoamSpeedMultiplier) * Math.min(1, rawDt * 2.5);
+      }
+
+      const webLines = universeStructureGroup.userData.cosmicWebLines;
+      if (webLines) {
+        const distFromUniverseCenter = camera.position.distanceTo(smbhWorldPos);
+        const edgeThresholdStart = UNIVERSE_SCENE_RADIUS * 0.68;
+        const edgeThresholdFull = UNIVERSE_SCENE_RADIUS * 0.92;
+        const webVisibility = Math.max(
+          0,
+          Math.min(1, (distFromUniverseCenter - edgeThresholdStart) / Math.max(1, edgeThresholdFull - edgeThresholdStart))
+        );
+        webLines.material.opacity = webVisibility * 0.34;
+        webLines.visible = webVisibility > 0.01;
+      }
+
+      if (keysPressed.size > 0 && !cameraFlight) {
+        surfaceLandingState = null;
+        camera.up.set(0, 1, 0);
+        const moveSpeed = Math.max(45, orbitAngles.distance * 0.45) * freeRoamSpeedMultiplier * rawDt;
+        const forward = new THREE.Vector3();
+        camera.getWorldDirection(forward);
+        const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+        const deltaMove = new THREE.Vector3();
+
+        if (keysPressed.has('KeyW') || keysPressed.has('ArrowUp')) deltaMove.addScaledVector(forward, moveSpeed);
+        if (keysPressed.has('KeyS') || keysPressed.has('ArrowDown')) deltaMove.addScaledVector(forward, -moveSpeed);
+        if (keysPressed.has('KeyD') || keysPressed.has('ArrowRight')) deltaMove.addScaledVector(right, moveSpeed);
+        if (keysPressed.has('KeyA') || keysPressed.has('ArrowLeft')) deltaMove.addScaledVector(right, -moveSpeed);
+
+        if (deltaMove.lengthSq() > 0) {
+          camera.position.add(deltaMove);
+          lookTarget.add(deltaMove);
+          camera.lookAt(lookTarget);
+          syncOrbitAnglesFromCameraAndTarget();
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      buildBackgroundSky();
+      const initialInfo = generateStarSystem();
+      buildSpiralGalaxyAndExotics(initialInfo);
+
+      lookTarget.copy(systemCenterWorldPos);
+      orbitAngles.yaw = 0.42;
+      orbitAngles.pitch = 0.30;
+      orbitAngles.distance = initialInfo.starClass.isQuasiStar ? 340 : 190;
+      applyOrbitAnglesToCamera();
+
+      selectBody(initialInfo.primaryStarBody, { fly: false, enableFollow: true });
+      refreshSearchAndChips();
+
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
